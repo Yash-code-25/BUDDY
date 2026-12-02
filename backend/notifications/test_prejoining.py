@@ -230,6 +230,30 @@ class AddJoinerTests(APITestCase):
         person = Joiner.objects.get(candidate_id="C900")
         self.assertEqual((person.added_on, person.manager_name), (date.today(), "Rahul Mehta"))
 
+    def add(self, days_to_joining, cid="C901"):
+        from django.utils import timezone
+        return self.client.post("/api/hr/joiners/", {
+            "candidate_id": cid, "name": "Neha Joshi", "personal_email": "neha@x.com", "department": "Sales",
+            "location": "Mumbai", "date_of_joining": str(timezone.localdate() + timedelta(days=days_to_joining)),
+        }, format="json")
+
+    def test_a_joiner_who_joins_tomorrow_gets_all_five_at_once(self):
+        self.assertEqual(self.add(1).status_code, 201)
+        starts = ["Welcome to United Group", "Your COMPASS login details", "Get to know United Group",
+                  "Everything you need for", "See you tomorrow"]
+        self.assertEqual(len(mail.outbox), 5)
+        for message, start in zip(mail.outbox, starts):
+            self.assertTrue(message.subject.startswith(start), message.subject)
+
+    def test_one_email_failing_does_not_stop_the_others(self):
+        from unittest import mock
+        with mock.patch.object(prejoining, "day_one", side_effect=OSError("mail server hung up")) as broken:
+            broken.__name__ = "day_one"
+            self.assertEqual(self.add(1).status_code, 201)
+        subjects = [m.subject for m in mail.outbox]
+        self.assertEqual(len(subjects), 4)  # all but the failed Day 1 email
+        self.assertTrue(subjects[-1].startswith("See you tomorrow"))
+
     def test_the_admin_edits_day_one_details(self):
         person = joiner(20)
         r = self.client.put(f"/api/hr/joiners/{person.pk}/day-one/", {"reporting_time": " 9:30 am ", "directions": ""},

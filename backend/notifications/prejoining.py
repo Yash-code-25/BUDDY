@@ -14,12 +14,15 @@ if they join the next day), so everyone gets all five. Every email is sent once 
 send_due() is safe to run as often as you like. Joiners added before this series existed (no
 added_on) get none of it. A blank setting or Day 1 detail leaves its line out instead of a gap.
 """
+import logging
 from datetime import date, timedelta
 
 from compass_app.induction import current_pairing
 from compass_app.models import Joiner, Settings
 
 from .emails import _email, day_date, frontend_url, long_date, send_once, username
+
+logger = logging.getLogger(__name__)
 
 COMPANY_DAYS_BEFORE = 14
 DAY_ONE_DAYS_BEFORE = 3
@@ -218,8 +221,16 @@ def due(joiner: Joiner, today: date) -> list:
 
 
 def send_due(joiner: Joiner, today: date) -> int:
+    """Each due email is sent on its own: one that fails (the mail server refusing a sign-in, say) is
+    logged and left for the next daily run, and never stops the ones after it."""
     s = Settings.load()
-    return sum(bool(fn(joiner, s, today)) for fn in due(joiner, today))
+    sent = 0
+    for fn in due(joiner, today):
+        try:
+            sent += bool(fn(joiner, s, today))
+        except Exception:
+            logger.exception("Could not send the %s email to joiner %s", fn.__name__, joiner.pk)
+    return sent
 
 
 def send_all_due(today: date) -> int:

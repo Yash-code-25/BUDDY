@@ -6,10 +6,12 @@ Bodies are written in the light markup of render.py and sent formatted, with a p
 A joiner gets five emails before joining (welcome, login details, our story, Day 1, see you
 tomorrow; see prejoining.py) and the buddy review after their induction."""
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 from django.db import IntegrityError
 from django.utils import timezone
 
@@ -17,6 +19,32 @@ from .models import Notification
 from .render import render
 
 logger = logging.getLogger(__name__)
+
+# The mail-server connection the emails sent together share (see one_connection), or None.
+_shared = ContextVar("compass_mail_connection", default=None)
+
+
+@contextmanager
+def one_connection():
+    """Send the emails inside on one sign-in to the mail server. Five sign-ins within a few
+    seconds (a joiner added the day before joining gets five emails at once) can make the server
+    refuse some. If this sign-in fails, each email tries its own as usual."""
+    connection = get_connection()
+    try:
+        connection.open()
+    except Exception:
+        logger.exception("Could not sign in to the mail server; each email will try on its own")
+        connection = None
+    token = _shared.set(connection)
+    try:
+        yield
+    finally:
+        _shared.reset(token)
+        if connection is not None:
+            try:
+                connection.close()
+            except Exception:
+                pass
 
 SIGN_OFF = "Team United\nUnited Group"
 
@@ -47,7 +75,16 @@ def send_once(key, to, subject, body, *, kind, joiner=None, buddy=None, pairing=
     if not recipients or Notification.objects.filter(key=key).exists():
         return False
     text, html = render(body)
-    send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, recipients, fail_silently=False, html_message=html)
+    shared = _shared.get()
+    try:
+        send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, recipients, fail_silently=False, html_message=html,
+                  connection=shared)
+    except Exception:
+        if shared is None:
+            raise
+        # The shared connection dropped: this and the next emails each sign in on their own.
+        _shared.set(None)
+        send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, recipients, fail_silently=False, html_message=html)
     try:
         Notification.objects.create(
             key=key, kind=kind, to_email=", ".join(recipients), subject=subject,

@@ -11,7 +11,7 @@ from rest_framework.exceptions import ValidationError
 
 from compass_app.models import AuditLog, Buddy, Joiner, Pairing, Settings
 from employee_portal.credentials import issue_login
-from notifications import prejoining
+from notifications import emails, prejoining
 
 logger = logging.getLogger(__name__)
 
@@ -99,15 +99,13 @@ def welcome(person, kind, today=None):
         return
     person.added_on = today or timezone.localdate()
     person.save(update_fields=["added_on"])
-    try:
-        prejoining.welcome(person, Settings.load(), person.added_on)
-    except Exception:
-        logger.exception("Could not send the welcome email to joiner %s", person.pk)
-    issue_login(person, kind)
-    try:
-        prejoining.send_due(person, person.added_on)
-    except Exception:
-        logger.exception("Could not send the pre-joining emails to joiner %s", person.pk)
+    with emails.one_connection():  # up to five emails at once: one sign-in to the mail server
+        try:
+            prejoining.welcome(person, Settings.load(), person.added_on)
+        except Exception:
+            logger.exception("Could not send the welcome email to joiner %s", person.pk)
+        issue_login(person, kind)
+        prejoining.send_due(person, person.added_on)  # each email on its own: a failure stops none
 
 
 def read_rows(text: str) -> list:
