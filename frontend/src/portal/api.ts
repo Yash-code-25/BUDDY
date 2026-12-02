@@ -31,6 +31,15 @@ export type JoinerMe = Common & {
     questions: string[]
     scale: string[]
   } | null
+  induction_feedback: {
+    opens_on: string
+    open: boolean // with the buddy review, after the 4 weeks
+    submitted: boolean
+    title: string
+    questions: string[] // five, each scored 1 to 5
+    comment_question: string // answered in words
+    scale: string[]
+  } | null
   interests: Interests // what they enjoy outside work
   clubs: Club[] // their interests at their location, with the buddies there
   day_one: DayOne
@@ -71,6 +80,8 @@ export const getMe = () => request<Me>('/portal/me/')
 export const signOut = () => post<{ ok: boolean }>('/portal/logout/')
 export const tickInduction = (itemId: number, done: boolean) => post<Induction>(`/portal/induction/${itemId}/`, { done })
 export const sendReview = (scores: number[], comment: string) => post<{ ok: boolean }>('/portal/review/', { scores, comment })
+export const sendInductionFeedback = (scores: number[], comment: string) =>
+  post<{ ok: boolean }>('/portal/induction-feedback/', { scores, comment })
 /** Saves what they enjoy outside work. A joiner also gets their clubs back. */
 export const saveInterests = (selected: string[], other: string) =>
   post<{ interests: Interests; clubs?: Club[] }>('/portal/interests/', { selected, other })

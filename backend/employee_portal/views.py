@@ -18,8 +18,9 @@ from compass_app.models import (
     AuditLog, Buddy, InductionItem, InductionTick, Joiner, Pairing, QuestionSet, Response, Settings,
 )
 from compass_app.views import current_response, status_of
-from feedback.models import Feedback
-from feedback.questions import COUNT, SCALE, TITLE
+from feedback.models import Feedback, InductionFeedback
+from feedback.questions import COUNT, INDUCTION_COUNT, INDUCTION_TITLE, SCALE, TITLE, induction_comment_question
+from feedback.questions import induction_questions
 from feedback.questions import questions as review_questions
 from notifications import emails
 
@@ -51,6 +52,21 @@ def review_payload(pairing) -> dict:
         "submitted": hasattr(pairing, "review"),
         "title": TITLE,
         "questions": review_questions(),
+        "scale": SCALE,
+    }
+
+
+def induction_feedback_payload(pairing) -> dict:
+    """The induction feedback opens with the buddy review, after the 4 weeks (or now, for testing)."""
+    opens_on = pairing.review_opens_on()
+    s = Settings.load()
+    return {
+        "opens_on": opens_on,
+        "open": timezone.localdate() >= opens_on or s.induction_feedback_open_now,
+        "submitted": hasattr(pairing, "induction_feedback"),
+        "title": INDUCTION_TITLE,
+        "questions": induction_questions(s),
+        "comment_question": induction_comment_question(s),
         "scale": SCALE,
     }
 
@@ -88,6 +104,7 @@ def joiner_dashboard(joiner):
         } if buddy else None,
         "induction": progress(joiner, pairing.start_date) if pairing else None,
         "review": review_payload(pairing) if pairing else None,
+        "induction_feedback": induction_feedback_payload(pairing) if pairing else None,
         "interests": interests_payload(joiner),
         "clubs": clubs_for(joiner),  # their interests at their location, with the buddies there
         "day_one": {
@@ -201,6 +218,35 @@ class ReviewView(PortalView):
         except IntegrityError:
             raise ValidationError("You have already reviewed your buddy. Thank you!")
         AuditLog.record("buddy_reviewed", pairing)
+        return ApiResponse({"ok": True})
+
+
+class InductionFeedbackView(PortalView):
+    """POST {scores: [five 1-5], comment}: the joiner's feedback on their induction, after the 4 weeks."""
+    permission_classes = [IsJoiner]
+
+    def post(self, request):
+        pairing = current_pairing(request.user.person)
+        if pairing is None or not induction_feedback_payload(pairing)["open"]:
+            raise ValidationError("The induction feedback opens after your 4-week induction.")
+        scores = request.data.get("scores")
+        valid = (
+            isinstance(scores, list) and len(scores) == INDUCTION_COUNT
+            and all(isinstance(s, int) and not isinstance(s, bool) and 1 <= s <= 5 for s in scores)
+        )
+        if not valid:
+            raise ValidationError(f"Please answer all {INDUCTION_COUNT} questions.")
+        comment = str(request.data.get("comment", "")).strip()[:2000]
+        s = Settings.load()
+        try:
+            with transaction.atomic():
+                InductionFeedback.objects.create(
+                    pairing=pairing, scores=scores, comment=comment,
+                    questions=induction_questions(s), comment_question=induction_comment_question(s),
+                )
+        except IntegrityError:
+            raise ValidationError("You have already sent your induction feedback. Thank you!")
+        AuditLog.record("induction_feedback_sent", pairing)
         return ApiResponse({"ok": True})
 
 

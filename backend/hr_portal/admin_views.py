@@ -7,6 +7,7 @@ from rest_framework.response import Response as ApiResponse
 
 from compass_app.models import AuditLog, Buddy, Joiner, Pairing, Settings
 from feedback.questions import COUNT as REVIEW_COUNT
+from feedback.questions import INDUCTION_COUNT, induction_comment_question, induction_questions
 from feedback.questions import questions as review_questions
 
 from . import audit
@@ -78,25 +79,33 @@ LINK_FIELDS = {"story_video_links": "Story video", "handbook_links": "Handbook",
 MAX_LINKS = 10
 LINK_LIMITS = {"label": 100, "url": 500}
 LIST_FIELDS = {"departments": ("department", "Departments"), "locations": ("location", "Locations")}
-BOOL_FIELDS = ["reviews_open_now"]  # for testing: buddy reviews open before the 4 weeks are over
+# For testing: buddy reviews and induction feedback open before the 4 weeks are over.
+BOOL_FIELDS = ["reviews_open_now", "induction_feedback_open_now"]
 ALL_FIELDS = [*INT_FIELDS, *TEXT_FIELDS, *EMAIL_FIELDS, *LINK_FIELDS, *LIST_FIELDS, "office_details", *BOOL_FIELDS,
-              "review_questions"]
+              "review_questions", "induction_questions", "induction_comment_question"]
 REVIEW_QUESTION_LIMIT = 200
+
+
+def clean_question(value, label) -> str:
+    """One question's wording: spaces tidied, not empty, not too long."""
+    text = " ".join(str(value or "").split())
+    if not text:
+        raise ValidationError(f"{label} cannot be empty.")
+    if len(text) > REVIEW_QUESTION_LIMIT:
+        raise ValidationError(f"{label} can be at most {REVIEW_QUESTION_LIMIT} characters.")
+    return text
+
+
+def clean_questions(value, count, label) -> list:
+    """A form's rated questions: always `count` of them, none empty."""
+    if not isinstance(value, list) or len(value) != count:
+        raise ValidationError(f"The {label.lower()} needs exactly {count} questions.")
+    return [clean_question(q, f"{label} question {n}") for n, q in enumerate(value, start=1)]
 
 
 def clean_review_questions(value) -> list:
     """The buddy review's questions: always three, none empty."""
-    if not isinstance(value, list) or len(value) != REVIEW_COUNT:
-        raise ValidationError(f"The buddy review needs exactly {REVIEW_COUNT} questions.")
-    out = []
-    for n, question in enumerate(value, start=1):
-        text = " ".join(str(question or "").split())
-        if not text:
-            raise ValidationError(f"Buddy review question {n} cannot be empty.")
-        if len(text) > REVIEW_QUESTION_LIMIT:
-            raise ValidationError(f"Buddy review question {n} can be at most {REVIEW_QUESTION_LIMIT} characters.")
-        out.append(text)
-    return out
+    return clean_questions(value, REVIEW_COUNT, "Buddy review")
 OFFICE_LIMITS = {"address": 300, "map_link": 500}
 
 
@@ -167,7 +176,9 @@ def clean_list(value, field, label) -> list:
 
 
 def settings_payload(s: Settings) -> dict:
-    return {**{f: getattr(s, f) for f in ALL_FIELDS}, "review_questions": review_questions(s)}
+    return {**{f: getattr(s, f) for f in ALL_FIELDS}, "review_questions": review_questions(s),
+            "induction_questions": induction_questions(s),
+            "induction_comment_question": induction_comment_question(s)}
 
 
 class SettingsView(AdminView):
@@ -207,6 +218,12 @@ class SettingsView(AdminView):
         new["office_details"] = clean_offices(request.data.get("office_details", before["office_details"]),
                                               new["locations"])
         new["review_questions"] = clean_review_questions(request.data.get("review_questions", before["review_questions"]))
+        new["induction_questions"] = clean_questions(
+            request.data.get("induction_questions", before["induction_questions"]), INDUCTION_COUNT,
+            "Induction feedback")
+        new["induction_comment_question"] = clean_question(
+            request.data.get("induction_comment_question", before["induction_comment_question"]),
+            "The induction feedback's written question")
         for field in BOOL_FIELDS:
             value = request.data.get(field, before[field])
             if not isinstance(value, bool):

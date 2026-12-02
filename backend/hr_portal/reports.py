@@ -1,4 +1,5 @@
-"""Reports: four numbers at a glance and two plain tables (buddies and buddy reviews). Joiners have
+"""Reports: four numbers at a glance and three plain tables (buddies, buddy reviews and induction
+feedback). Joiners have
 their own page.
 Each table can be downloaded as Excel or CSV. Rows about a buddy carry the buddy's id so the name
 can open the buddy panel."""
@@ -12,8 +13,8 @@ from django.utils import timezone
 from rest_framework.response import Response as ApiResponse
 
 from compass_app.models import Buddy, Joiner, Pairing
-from feedback.models import Feedback
-from feedback.questions import COUNT, SCALE
+from feedback.models import Feedback, InductionFeedback
+from feedback.questions import COUNT, INDUCTION_COUNT, SCALE, induction_comment_question, induction_questions
 from feedback.questions import questions as review_questions
 
 from .access import AdminView
@@ -89,8 +90,47 @@ def review_details():
     ]
 
 
+INDUCTION_MAX = 5 * INDUCTION_COUNT  # five questions, each out of 5
+
+
+def induction_rows():
+    return InductionFeedback.objects.select_related("pairing__joiner", "pairing__buddy").order_by("-submitted_at")
+
+
+def induction_table(export=False):
+    """Like the buddy reviews: the joiner, their buddy, when, each score and the total. "View details"
+    opens the questions in full and the written answer; the download has them as column heads."""
+    rows, buddy_ids = [], []
+    for f in induction_rows():
+        p = f.pairing
+        total = f"{sum(f.scores)} / {INDUCTION_MAX}"
+        rows.append([p.joiner.name, p.buddy.name, f.submitted_at, *f.scores, total, f.comment if export else ""])
+        buddy_ids.append(p.buddy_id)
+    if export:
+        columns = ["Joiner", "Buddy", "Date", *induction_questions(), "Total", induction_comment_question()]
+    else:
+        columns = ["Joiner", "Buddy", "Date", *(f"Q{n}" for n in range(1, INDUCTION_COUNT + 1)), "Total", "Details"]
+    return columns, rows, buddy_ids, [False] * len(rows)
+
+
+def induction_details():
+    """Each induction feedback in full, in the table's order, with the wording the joiner answered."""
+    current, current_comment = induction_questions(), induction_comment_question()
+    out = []
+    for f in induction_rows():
+        asked_now = f.questions if len(f.questions or []) == INDUCTION_COUNT else current
+        out.append({
+            "questions": [{"question": q, "score": n, "label": SCALE[n - 1]} for q, n in zip(asked_now, f.scores)],
+            "total": sum(f.scores), "max": INDUCTION_MAX,
+            "comment": f.comment, "comment_question": f.comment_question or current_comment,
+        })
+    return out
+
+
 TABLES = {"buddies": ("Buddies", buddies_table),
-          "reviews": ("Buddy reviews", reviews_table)}
+          "reviews": ("Buddy reviews", reviews_table),
+          "induction": ("Induction feedback", induction_table)}
+DETAILS = {"reviews": review_details, "induction": induction_details}
 
 
 class ReportSummaryView(AdminView):
@@ -111,6 +151,7 @@ class ReportSummaryView(AdminView):
             "in_induction": Pairing.objects.filter(status=Pairing.Status.ACTIVE).count(),
             "average_review": round(sum(averages) / len(averages), 1) if averages else None,
             "reviews": len(averages),
+            "induction_feedback": InductionFeedback.objects.count(),
         })
 
 
@@ -156,7 +197,7 @@ class ReportView(AdminView):
             raise Http404
         title, build = TABLES[name]
         exporting = request.query_params.get("export") in ("csv", "xlsx")
-        columns, raw_rows, buddy_ids, attention = build(export=True) if name == "reviews" and exporting else build()
+        columns, raw_rows, buddy_ids, attention = build(export=True) if name in DETAILS and exporting else build()
         rows = [[fmt(v) for v in row] for row in raw_rows]
 
         file = download(request, title, columns, rows, name)
@@ -168,6 +209,6 @@ class ReportView(AdminView):
             "buddy_column": next((i for i, c in enumerate(columns) if c == "Buddy"), None),
             "buddy_ids": buddy_ids,
             "attention": attention,  # rows that need someone to act: no buddy yet, or no profile yet
-            # a review row opens the joiner's answers in full
-            **({"details": review_details()} if name == "reviews" else {}),
+            # a review or induction feedback row opens the joiner's answers in full
+            **({"details": DETAILS[name]()} if name in DETAILS else {}),
         })

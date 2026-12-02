@@ -36,6 +36,22 @@ def default_review_questions():
     return list(DEFAULT_REVIEW_QUESTIONS)
 
 
+# The induction feedback, asked at the same time as the buddy review: five questions scored 1 to 5 on
+# the same scale, then one question answered in words. The Program admin rewords them in Settings.
+DEFAULT_INDUCTION_QUESTIONS = [
+    "My workspace, system logins, access cards, and essential tools were set up smoothly and on time",
+    "I found the onboarding schedule well-planned and manageable",
+    "The induction sessions for getting me started in my role were helpful and relevant",
+    "My manager, team, and HR have been approachable and helpful in answering my questions",
+    "Overall, I am happy with my onboarding experience",
+]
+DEFAULT_INDUCTION_COMMENT_QUESTION = "What improvements would you suggest for the onboarding process (if any)?"
+
+
+def default_induction_questions():
+    return list(DEFAULT_INDUCTION_QUESTIONS)
+
+
 # Easy to read and type: no 0/O, 1/l/I.
 PASSWORD_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
 
@@ -82,6 +98,10 @@ class Settings(models.Model):
     # For testing: joiners with a buddy can review them now, not only after the 4-week induction.
     reviews_open_now = models.BooleanField(default=False)
     review_questions = models.JSONField(default=default_review_questions)  # always three
+    # The induction feedback: the same testing switch, its five rated questions and its written one.
+    induction_feedback_open_now = models.BooleanField(default=False)
+    induction_questions = models.JSONField(default=default_induction_questions)  # always five
+    induction_comment_question = models.CharField(max_length=200, default=DEFAULT_INDUCTION_COMMENT_QUESTION)
 
     class Meta:
         verbose_name_plural = "Settings"

@@ -9,7 +9,7 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from compass_app.models import Buddy, InductionItem, Joiner, Pairing, Response, Settings
 from compass_app.testing import make_question_set
-from feedback.models import Feedback
+from feedback.models import Feedback, InductionFeedback
 
 
 def login_code(email):
@@ -217,6 +217,38 @@ class JoinerPortalTests(PortalBase):
         self.assertEqual(self.client.post("/api/portal/review/", {"scores": [1, 3, 5]}, format="json").status_code, 200)
         self.assertEqual(Feedback.objects.get().questions, ["Q one", "Q two", "Q three"])  # kept with the review
 
+    def test_the_induction_feedback_opens_with_the_review_and_is_sent_once(self):
+        pairing = self.pair(joined_days_ago=10)
+        form = self.me().data["induction_feedback"]
+        self.assertFalse(form["open"])
+        self.assertEqual(len(form["questions"]), 5)
+        self.assertIn("improvements", form["comment_question"])
+        self.assertEqual(form["scale"], ["Not at all", "A little", "Somewhat", "Mostly", "Very much"])
+        url = "/api/portal/induction-feedback/"
+        self.assertEqual(self.client.post(url, {"scores": [5, 4, 5, 4, 5]}, format="json").status_code, 400)
+
+        Pairing.objects.filter(pk=pairing.pk).update(start_date=date.today() - timedelta(days=28))
+        self.assertTrue(self.me().data["induction_feedback"]["open"])
+        for bad in ([5, 4, 5], [5, 4, 5, 4, 6], [5, 4, 5, 4, True]):
+            self.assertEqual(self.client.post(url, {"scores": bad}, format="json").status_code, 400, bad)
+        ok = self.client.post(url, {"scores": [5, 4, 3, 2, 1], "comment": "More IT help"}, format="json")
+        self.assertEqual(ok.status_code, 200)
+        saved = InductionFeedback.objects.get(pairing=pairing)
+        self.assertEqual((saved.scores, saved.comment, len(saved.questions)), ([5, 4, 3, 2, 1], "More IT help", 5))
+        self.assertTrue(saved.comment_question)
+        self.assertTrue(self.me().data["induction_feedback"]["submitted"])
+        self.assertFalse(self.me().data["review"]["submitted"])  # the two forms are separate
+        self.assertEqual(self.client.post(url, {"scores": [1, 1, 1, 1, 1]}, format="json").status_code, 400)
+
+    def test_settings_can_open_the_induction_feedback_early_for_testing(self):
+        self.pair(joined_days_ago=10)
+        s = Settings.load()
+        s.induction_feedback_open_now = True
+        s.save()
+        me = self.me().data
+        self.assertTrue(me["induction_feedback"]["open"])
+        self.assertFalse(me["review"]["open"])  # its own switch
+
 
 class BuddyPortalTests(PortalBase):
     def test_buddy_follows_their_joiners_induction_read_only(self):
@@ -230,6 +262,8 @@ class BuddyPortalTests(PortalBase):
         r = self.client.post(f"/api/portal/induction/{self.items[1].pk}/", {"done": True}, format="json")
         self.assertEqual(r.status_code, 403)  # only the joiner ticks
         self.assertEqual(self.client.post("/api/portal/review/", {"scores": [5, 5, 5]}, format="json").status_code, 403)
+        r = self.client.post("/api/portal/induction-feedback/", {"scores": [5, 5, 5, 5, 5]}, format="json")
+        self.assertEqual(r.status_code, 403)
 
 
 class DemoSignInTests(PortalBase):

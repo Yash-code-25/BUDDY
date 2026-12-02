@@ -27,6 +27,7 @@ SENTENCES = {
     "assessment_submitted": "{who} answered their 5 questions",
     "attendance_confirmed": "{who} confirmed they'll be there on Day 1",
     "buddy_reviewed": "{who} reviewed their buddy",
+    "induction_feedback_sent": "{who} sent their induction feedback",
     "pairing_closed": "{who} closed the pairing of {target}",
     "buddy_edited": "{who} edited buddy {target}",
     "buddy_pause": "{who} paused buddy {target}",
@@ -46,7 +47,8 @@ SENTENCES = {
     "induction_day_one_reset": "{who} gave {target} the common Day 1 again",
 }
 # Things the person did themselves in their portal: they are the "who".
-BY_THE_PERSON = {"assessment_submitted", "attendance_confirmed", "buddy_reviewed", "profile_reopened"}
+BY_THE_PERSON = {"assessment_submitted", "attendance_confirmed", "buddy_reviewed", "induction_feedback_sent",
+                 "profile_reopened"}
 
 LABELS = {
     "status": "Status", "compass_status": "Status", "pool_status": "Pool status", "buddy": "Buddy",
@@ -57,7 +59,10 @@ LABELS = {
 "contact_phone": "Phone for Day 1 changes", "dress_code": "What to wear",
     "office_details": "Office by location", "joiner_intro": "Joiner welcome text",
     "buddy_intro": "Buddy welcome text", "reviews_open_now": "Buddy reviews open now (testing)",
-    "review_questions": "Buddy review questions", "end_date": "Ended on", "owner": "With",
+    "review_questions": "Buddy review questions",
+    "induction_feedback_open_now": "Induction feedback open now (testing)",
+    "induction_questions": "Induction feedback questions",
+    "induction_comment_question": "Induction feedback written question", "end_date": "Ended on", "owner": "With",
     "created": "Added", "updated": "Updated", "errors": "Rows with errors", "removed": "Removed",
 }
 # Ids and bookkeeping that mean nothing to a reader.
@@ -162,7 +167,7 @@ def describe(logs) -> list:
 
         if log.action in BY_THE_PERSON:
             who, who_link = target or "Someone", link
-            if log.action == "buddy_reviewed" and kind == "Pairing" and pairings.get(pk):
+            if log.action in ("buddy_reviewed", "induction_feedback_sent") and kind == "Pairing" and pairings.get(pk):
                 who, who_link = pairings[pk].joiner.name, f"/hr/joiners/{pairings[pk].joiner_id}"
         else:
             who, who_link = (log.user.username if log.user else "COMPASS"), None

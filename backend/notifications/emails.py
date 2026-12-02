@@ -294,13 +294,13 @@ def send_assignment_removed(pairing, joiner_deleted=False) -> bool:
     )
 
 
-# ---------- the buddy review after the 4 weeks ----------
+# ---------- the buddy review and induction feedback after the 4 weeks ----------
 
 def send_review_request(pairing) -> bool:
     joiner, buddy = pairing.joiner, pairing.buddy
     body = (
-        f"You have finished your 4-week induction. Please tell us how {buddy.name} helped you: "
-        "three quick questions and a comment box, under a minute.\n\n"
+        f"You have finished your 4-week induction. Please tell us how {buddy.name} helped you, and how "
+        "your induction went: two short forms on your COMPASS home page, a few minutes in all.\n\n"
         f"{sign_in_line(joiner)}"
     )
     return send_once(

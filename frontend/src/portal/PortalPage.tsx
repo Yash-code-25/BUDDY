@@ -5,7 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import Shell from '../EmployeeShell'
 import { ApiError, errorMessage } from '../api'
-import { confirmAttendance, getMe, retakeProfile, saveInterests, sendReview, signOut, tickInduction } from './api'
+import { confirmAttendance, getMe, retakeProfile, saveInterests, sendInductionFeedback, sendReview, signOut, tickInduction } from './api'
 import type { BuddyClub, BuddyMe, Club, Induction, Interests, JoinerMe, Me } from './api'
 import { primary, secondary } from '../styles'
 import { useSubmit } from '../useSubmit'
@@ -146,29 +146,37 @@ function InductionTable({ induction, onTick }: { induction: Induction; onTick?: 
   )
 }
 
-function ReviewForm({ review, buddyName, onSent }: {
-  review: NonNullable<JoinerMe['review']>
-  buddyName: string
+/** Questions each answered 1 to 5 by tapping a button, then a box to answer in words. */
+function RatingForm({ intro, questions, scale, commentLabel, button, failed, send, onSent }: {
+  intro: string
+  questions: string[]
+  scale: string[]
+  commentLabel: string
+  button: string
+  failed: string
+  send: (scores: number[], comment: string) => Promise<unknown>
   onSent: () => void
 }) {
-  const [scores, setScores] = useState<number[]>(review.questions.map(() => 0))
+  const [scores, setScores] = useState<number[]>(questions.map(() => 0))
   const [comment, setComment] = useState('')
   const { busy, error, run } = useSubmit()
+  const left = scores.filter((s) => s === 0).length
 
-  async function send() {
-    if (await run(() => sendReview(scores, comment), 'Could not send your review. Please try again.')) onSent()
+  async function submit() {
+    if (await run(() => send(scores, comment), failed)) onSent()
   }
 
   return (
-    <div className="space-y-5">
-      <p className="text-slate-700">
-        How much did {buddyName} do each of these during your induction? 1 is Not at all, 5 is Very much.
-      </p>
-      {review.questions.map((q, qi) => (
-        <fieldset key={q}>
-          <legend className="mb-2 font-medium text-slate-800">{qi + 1}. {q}</legend>
-          <div className="grid grid-cols-5 gap-1.5">
-            {review.scale.map((label, i) => {
+    <div className="space-y-6">
+      <p className="leading-relaxed text-slate-700">{intro}</p>
+      {questions.map((q, qi) => (
+        <fieldset key={qi}>
+          <legend className="mb-2.5 flex gap-2 font-medium leading-snug text-slate-800">
+            <span className="w-5 shrink-0 tabular-nums text-slate-400">{qi + 1}.</span>
+            <span>{q}</span>
+          </legend>
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+            {scale.map((label, i) => {
               const value = i + 1
               const selected = scores[qi] === value
               return (
@@ -176,8 +184,9 @@ function ReviewForm({ review, buddyName, onSent }: {
                   key={label}
                   type="button"
                   aria-pressed={selected}
+                  aria-label={`${value}, ${label}`}
                   onClick={() => setScores((prev) => prev.map((s, j) => (j === qi ? value : s)))}
-                  className={`min-h-12 rounded-lg border-2 px-1 py-2 text-xs leading-tight transition ${
+                  className={`min-h-14 rounded-lg border-2 px-0.5 py-2 text-[10px] leading-tight tracking-tight transition [overflow-wrap:normal] min-[400px]:text-[11px] sm:text-xs sm:tracking-normal ${
                     selected ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-brand/50'
                   }`}
                 >
@@ -190,18 +199,26 @@ function ReviewForm({ review, buddyName, onSent }: {
         </fieldset>
       ))}
       <label className="block">
-        <span className="mb-1 block font-medium text-slate-800">Anything else? (optional)</span>
+        <span className="mb-2 block font-medium leading-snug text-slate-800">{commentLabel}</span>
         <textarea
           className="w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-brand"
-          rows={3}
+          rows={4}
+          maxLength={2000}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
         />
       </label>
       {error && <p className="text-sm text-red-700">{error}</p>}
-      <button className={`${primary} w-full`} disabled={busy || scores.includes(0)} onClick={send}>
-        {busy ? 'Sending…' : 'Send review'}
-      </button>
+      <div>
+        <button className={`${primary} w-full`} disabled={busy || left > 0} onClick={submit}>
+          {busy ? 'Sending…' : button}
+        </button>
+        {left > 0 && (
+          <p className="mt-2 text-center text-xs text-slate-500">
+            {left === questions.length ? 'Answer every question to send.' : `${left} more to answer.`}
+          </p>
+        )}
+      </div>
     </div>
   )
 }
@@ -443,6 +460,8 @@ function JoinerDashboard({ me, reload, setInduction }: {
   const induction = me.induction
   const review = me.review
   const reviewDue = !!review?.open && !review.submitted
+  const feedback = me.induction_feedback
+  const feedbackDue = !!feedback?.open && !feedback.submitted
 
   async function tick(id: number, done: boolean) {
     setTickError(null)
@@ -458,10 +477,42 @@ function JoinerDashboard({ me, reload, setInduction }: {
       {review.submitted ? (
         <Done>Thank you! Your review has been sent.</Done>
       ) : review.open ? (
-        <ReviewForm review={review} buddyName={me.buddy.name} onSent={reload} />
+        <RatingForm
+          intro={`How much did ${me.buddy.name} do each of these during your induction? 1 is Not at all, 5 is Very much.`}
+          questions={review.questions}
+          scale={review.scale}
+          commentLabel="Anything else? (optional)"
+          button="Send review"
+          failed="Could not send your review. Please try again."
+          send={sendReview}
+          onSent={reload}
+        />
       ) : (
         <p className="text-sm text-slate-600">
           After your 4 weeks, three quick questions about your buddy. They open on {date(review.opens_on)}.
+        </p>
+      )}
+    </Card>
+  )
+
+  const feedbackCard = feedback && (
+    <Card title="Your induction feedback" tone={feedbackDue ? 'amber' : undefined}>
+      {feedback.submitted ? (
+        <Done>Thank you! Your induction feedback has been sent.</Done>
+      ) : feedback.open ? (
+        <RatingForm
+          intro="How much do you agree with each of these about your induction? 1 is Not at all, 5 is Very much."
+          questions={feedback.questions}
+          scale={feedback.scale}
+          commentLabel={feedback.comment_question}
+          button="Send feedback"
+          failed="Could not send your feedback. Please try again."
+          send={sendInductionFeedback}
+          onSent={reload}
+        />
+      ) : (
+        <p className="text-sm text-slate-600">
+          After your 4 weeks, a few quick questions about your induction. They open on {date(feedback.opens_on)}.
         </p>
       )}
     </Card>
@@ -473,7 +524,7 @@ function JoinerDashboard({ me, reload, setInduction }: {
         tabs={JOINER_TABS}
         tab={tab}
         setTab={setTab}
-        dots={{ home: !quizDone || (me.day_one.show && !me.day_one.confirmed) || reviewDue, club: me.interests.selected.length === 0 }}
+        dots={{ home: !quizDone || (me.day_one.show && !me.day_one.confirmed) || reviewDue || feedbackDue, club: me.interests.selected.length === 0 }}
       />
 
       <div className="space-y-4">
@@ -485,7 +536,7 @@ function JoinerDashboard({ me, reload, setInduction }: {
                   { label: 'Answer 5 questions', done: quizDone },
                   { label: 'Buddy assigned', done: !!me.buddy },
                   { label: '4-week induction', done: !!review?.open },
-                  { label: 'Rate your buddy', done: !!review?.submitted },
+                  { label: 'Share feedback', done: !!review?.submitted && !!feedback?.submitted },
                 ]}
               />
               <p className="mt-4 text-center text-sm text-slate-600">{me.stage}</p>
@@ -508,6 +559,7 @@ function JoinerDashboard({ me, reload, setInduction }: {
 
             {me.day_one.show && <DayOneCard me={me} onConfirmed={reload} />}
             {reviewDue && reviewCard}
+            {feedbackDue && feedbackCard}
           </>
         )}
 
@@ -536,6 +588,7 @@ function JoinerDashboard({ me, reload, setInduction }: {
 
         {tab === 'induction' && (
           induction ? (
+            <>
             <Card
               title="Your 4-week induction"
               action={induction.current_week === null && (
@@ -545,6 +598,8 @@ function JoinerDashboard({ me, reload, setInduction }: {
               {tickError && <p className="mb-3 text-sm text-red-700">{tickError}</p>}
               <InductionTable induction={induction} onTick={tick} />
             </Card>
+            {feedbackCard}
+            </>
           ) : (
             <Empty>
               Your 4-week induction timetable appears here once your buddy is assigned. It starts on {date(me.date_of_joining)}.

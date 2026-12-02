@@ -200,6 +200,47 @@ export default function SettingsPage() {
         )}
       </section>
 
+      <section className={`mb-4 ${panel} ${form.induction_feedback_open_now ? 'border-amber-300 bg-amber-50/60' : ''}`}>
+        <h2 className="mb-1 font-semibold text-slate-700">Induction feedback</h2>
+        <p className="mb-3 text-sm text-slate-500">
+          Asked with the buddy review, after the 4-week induction: five questions answered from 1 (Not at all) to
+          5 (Very much), then one answered in words. The joiner's form and Reports use these questions; feedback
+          already sent keeps the wording it was answered with.
+        </p>
+        <div className="mb-4 space-y-3">
+          {form.induction_questions.map((q, i) => (
+            <Field key={i} label={`Question ${i + 1} (rated 1 to 5)`}>
+              <input
+                className={inputCls}
+                maxLength={200}
+                value={q}
+                onChange={(e) => update({ induction_questions: form.induction_questions.map((old, j) => (j === i ? e.target.value : old)) })}
+              />
+            </Field>
+          ))}
+          <Field label={`Question ${form.induction_questions.length + 1} (answered in words)`}>
+            <input
+              className={inputCls}
+              maxLength={200}
+              value={form.induction_comment_question}
+              onChange={(e) => update({ induction_comment_question: e.target.value })}
+            />
+          </Field>
+        </div>
+        <p className="mb-2 text-sm text-slate-500">
+          For testing, let every joiner with a buddy send their induction feedback now instead of after 4 weeks.
+          Turn it off again when you are done.
+        </p>
+        <label className="flex min-h-10 items-center gap-3 text-sm font-medium text-slate-700">
+          <input type="checkbox" className="h-5 w-5 shrink-0" checked={form.induction_feedback_open_now}
+            onChange={(e) => update({ induction_feedback_open_now: e.target.checked })} />
+          Open induction feedback now (testing)
+        </label>
+        {form.induction_feedback_open_now && (
+          <p className="mt-2 text-xs font-medium text-amber-800">On: induction feedback is open before the 4 weeks are over. Save to apply.</p>
+        )}
+      </section>
+
       <section className={`mb-4 ${panel}`}>
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold text-slate-700">Pre-joining emails</h2>

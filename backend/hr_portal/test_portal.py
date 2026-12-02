@@ -9,7 +9,7 @@ from rest_framework.test import APITestCase
 from compass_app.matching import run_match_for_joiner
 from compass_app.models import AuditLog, Buddy, InductionItem, Joiner, MatchRun, Pairing, Response, Settings
 from compass_app.testing import J, WORKED, make_question_set
-from feedback.models import Feedback
+from feedback.models import Feedback, InductionFeedback
 
 
 User = get_user_model()
@@ -465,6 +465,38 @@ class HomeAndReportTests(AdminBase):
         export = self.client.get("/api/hr/reports/reviews/?export=csv").content.decode("utf-8-sig").splitlines()
         self.assertTrue(export[0].startswith("Joiner,Buddy,Date,Was friendly,"))  # the download uses today's wording
         self.assertEqual([q["question"] for q in reviews["details"][0]["questions"]], old)  # the review keeps its own
+
+    def test_induction_feedback_report_and_settings(self):
+        pairing = self.pair(self.mumbai, "B")
+        data = self.client.get("/api/hr/settings/").data
+        self.assertEqual(len(data["induction_questions"]), 5)
+        self.assertFalse(data["induction_feedback_open_now"])
+        old = list(data["induction_questions"])
+        InductionFeedback.objects.create(pairing=pairing, scores=[5, 4, 3, 4, 5], comment="Faster laptop",
+                                         questions=old, comment_question=data["induction_comment_question"])
+
+        for bad in ({"induction_questions": old[:4]}, {"induction_questions": [*old[:4], " "]},
+                    {"induction_comment_question": ""}, {"induction_feedback_open_now": "yes"}):
+            self.assertEqual(self.client.put("/api/hr/settings/", {**data, **bad}, format="json").status_code, 400, bad)
+        new = ["A", "B", "C", "D", "E"]
+        r = self.client.put("/api/hr/settings/", {**data, "induction_questions": new, "induction_comment_question": "Ideas?",
+                                                  "induction_feedback_open_now": True}, format="json")
+        self.assertEqual((r.data["induction_questions"], r.data["induction_comment_question"]), (new, "Ideas?"))
+        self.assertTrue(r.data["induction_feedback_open_now"])
+
+        report = self.client.get("/api/hr/reports/induction/").data
+        self.assertEqual(report["columns"], ["Joiner", "Buddy", "Date", "Q1", "Q2", "Q3", "Q4", "Q5", "Total", "Details"])
+        self.assertEqual((report["rows"][0][0], report["rows"][0][1]), ("Yash Chavan", "Buddy B"))
+        self.assertEqual(report["rows"][0][3:9], [5, 4, 3, 4, 5, "21 / 25"])
+        detail = report["details"][0]
+        self.assertEqual([q["question"] for q in detail["questions"]], old)  # the wording they answered
+        self.assertEqual((detail["questions"][2]["label"], detail["total"], detail["max"]), ("Somewhat", 21, 25))
+        self.assertEqual(detail["comment"], "Faster laptop")
+        export = self.client.get("/api/hr/reports/induction/?export=csv").content.decode("utf-8-sig").splitlines()
+        self.assertEqual(export[0], "Joiner,Buddy,Date,A,B,C,D,E,Total,Ideas?")
+        self.assertIn("5,4,3,4,5,21 / 25,Faster laptop", export[1])
+        self.assertEqual(self.client.get("/api/hr/reports/induction/?export=xlsx").status_code, 200)
+        self.assertEqual(self.client.get("/api/hr/reports/summary/").data["induction_feedback"], 1)
 
     def test_buddies_without_a_profile_are_marked_for_attention(self):
         self.add_buddy("N1", J, status=Buddy.PoolStatus.PAUSED, done=False)

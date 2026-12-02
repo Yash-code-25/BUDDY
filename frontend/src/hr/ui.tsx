@@ -115,10 +115,13 @@ export function Segmented<T extends string>(props: {
   value: T
   options: { value: T; label: string }[]
   onChange: (value: T) => void
+  /** Two to a row on a phone, where many options would not fit side by side. */
+  wrap?: boolean
 }) {
-  const { label, value, options, onChange } = props
+  const { label, value, options, onChange, wrap } = props
+  const layout = wrap ? 'grid w-full grid-cols-2 gap-1 sm:inline-flex sm:w-auto sm:gap-0' : 'inline-flex'
   return (
-    <div className="inline-flex rounded-md border border-slate-200 bg-white p-1 shadow-sm" role="tablist" aria-label={label}>
+    <div className={`${layout} rounded-md border border-slate-200 bg-white p-1 shadow-sm`} role="tablist" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -126,7 +129,7 @@ export function Segmented<T extends string>(props: {
           role="tab"
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`min-h-8 rounded px-4 text-sm font-medium transition ${
+          className={`min-h-8 whitespace-nowrap rounded px-4 text-sm font-medium transition ${
             o.value === value ? 'bg-brand text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50 hover:text-ink'
           }`}
         >

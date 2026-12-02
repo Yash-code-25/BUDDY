@@ -193,6 +193,9 @@ export type SettingsData = {
   locations: string[]
   reviews_open_now: boolean // testing: buddy reviews open before the 4 weeks are over
   review_questions: string[] // the buddy review's three questions, each scored 1 to 5
+  induction_feedback_open_now: boolean // testing: induction feedback opens before the 4 weeks are over
+  induction_questions: string[] // the induction feedback's five questions, each scored 1 to 5
+  induction_comment_question: string // its last question, answered in words
 } & EmailSettings
 
 /** What the pre-joining emails show. A blank one leaves its line out of the email. */
@@ -228,7 +231,7 @@ export type AuditRow = {
 /** One changed field. `before` is null for a new value, `after` is null for a removed one. */
 export type AuditChange = { label: string; before: string | null; after: string | null }
 
-export type ReportName = 'buddies' | 'reviews'
+export type ReportName = 'buddies' | 'reviews' | 'induction'
 export type ReportTable = {
   name: ReportName
   title: string
@@ -237,13 +240,14 @@ export type ReportTable = {
   buddy_column: number | null // this column names a buddy: clicking it opens the buddy panel
   buddy_ids: (number | null)[] // the buddy for each row
   attention: boolean[] // rows that need someone to act
-  details?: ReviewDetail[] // the reviews table only: each review in full, in row order
+  details?: ReviewDetail[] // the reviews and induction feedback tables: each answer in full, in row order
 }
 export type ReviewDetail = {
   questions: { question: string; score: number; label: string }[]
   total: number
   max: number // the highest total: 5 for each question
   comment: string
+  comment_question?: string // induction feedback: the question the comment answers
 }
 export type ReportSummary = {
   total_buddies: number // in the pool, removed ones left out
@@ -253,6 +257,7 @@ export type ReportSummary = {
   in_induction: number
   average_review: number | null
   reviews: number
+  induction_feedback: number
 }
 export type ImportResult = { created: number; updated: number; errors: { row: number; error: string }[] }
 export type FilterOptions = { department: string[]; location: string[]; brand: string[] }

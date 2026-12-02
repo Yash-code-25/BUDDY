@@ -38,3 +38,33 @@ class Feedback(models.Model):
 
     def __str__(self):
         return f"Review of pairing {self.pairing_id}"
+
+
+class LiveInductionFeedback(models.Manager):
+    """Induction feedback from joiners who have not been deleted."""
+
+    def get_queryset(self):
+        return super().get_queryset().exclude(pairing__joiner__compass_status="DELETED")
+
+
+class InductionFeedback(models.Model):
+    """The joiner's feedback on their induction, asked with the buddy review after the 4 weeks: five
+    scores (1 to 5) and a written answer. Only the Program admin sees it, in Reports."""
+    pairing = models.OneToOneField("compass_app.Pairing", on_delete=models.CASCADE,
+                                   related_name="induction_feedback")
+    scores = models.JSONField(default=list)  # five, each 1 to 5, in question order
+    comment = models.TextField(blank=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    # The questions as worded when the joiner answered (see Feedback.questions).
+    questions = models.JSONField(default=list, blank=True)
+    comment_question = models.CharField(max_length=200, blank=True)
+
+    objects = LiveInductionFeedback()
+    all_objects = models.Manager()
+
+    class Meta:
+        verbose_name = "Induction feedback"
+        verbose_name_plural = "Induction feedback"
+
+    def __str__(self):
+        return f"Induction feedback for pairing {self.pairing_id}"

@@ -14,6 +14,7 @@ type TabName = ReportName | 'joiners'
 const TABS: { name: TabName; label: string; attention?: string }[] = [
   { name: 'buddies', label: 'Buddies', attention: 'Only buddies with no profile yet' },
   { name: 'reviews', label: 'Buddy reviews' },
+  { name: 'induction', label: 'Induction feedback' },
   { name: 'joiners', label: 'Buddy progress' },
 ]
 
@@ -32,19 +33,25 @@ function NumberTile(props: { value: string | number; label: string; hint: string
   )
 }
 
-/** One joiner's review of their buddy: each question with the answer they chose, out of 5. */
-function ReviewDialog({ joiner, buddy, date, detail, onClose }: {
-  joiner: string; buddy: string; date: string; detail: ReviewDetail; onClose: () => void
+/** One joiner's review of their buddy, or their induction feedback: each question with the answer
+ * they chose, out of 5, then what they wrote. */
+function ReviewDialog({ induction, joiner, buddy, date, detail, onClose }: {
+  induction: boolean; joiner: string; buddy: string; date: string; detail: ReviewDetail; onClose: () => void
 }) {
   return (
     <Modal onClose={onClose}>
-      <h3 className="text-lg font-semibold text-ink">{joiner}'s review of {buddy}</h3>
-      <p className="mt-0.5 text-sm text-slate-500">Sent {formatDate(date)} · total {detail.total} / {detail.max}</p>
+      <h3 className="text-lg font-semibold text-ink">
+        {induction ? `${joiner}'s induction feedback` : `${joiner}'s review of ${buddy}`}
+      </h3>
+      <p className="mt-0.5 text-sm text-slate-500">
+        {induction && `Buddy: ${buddy} · `}Sent {formatDate(date)} ·{' '}
+        <span className="whitespace-nowrap">total {detail.total} / {detail.max}</span>
+      </p>
       <ul className="mt-4 space-y-3">
         {detail.questions.map((q) => (
           <li key={q.question} className="rounded-lg border border-slate-200 p-3">
-            <div className="text-sm font-medium text-slate-800">{q.question}</div>
-            <div className="mt-2 flex items-center gap-3">
+            <div className="text-sm font-medium leading-snug text-slate-800">{q.question}</div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
               <div className="flex gap-1" aria-hidden>
                 {[1, 2, 3, 4, 5].map((n) => (
                   <span key={n} className={`h-2 w-7 rounded-full ${n <= q.score ? 'bg-success' : 'bg-slate-200'}`} />
@@ -56,7 +63,11 @@ function ReviewDialog({ joiner, buddy, date, detail, onClose }: {
         ))}
       </ul>
       <div className="mt-4">
-        <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Comment</div>
+        {detail.comment_question ? (
+          <div className="text-sm font-medium leading-snug text-slate-800">{detail.comment_question}</div>
+        ) : (
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Comment</div>
+        )}
         <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{detail.comment || 'No comment.'}</p>
       </div>
       <div className="mt-5 flex justify-end">
@@ -136,14 +147,15 @@ export default function ReportsPage() {
             onClick={() => navigate('/hr/joiners')} />
           <NumberTile value={summary.total_assigned} label="Total assigned" hint={`Given a buddy · ${summary.in_induction} in induction now`}
             onClick={() => navigate('/hr/joiners?status=PAIRED')} />
-          <NumberTile value={summary.reviews} label="Total reviews" hint="Buddy reviews sent by joiners"
+          <NumberTile value={summary.reviews} label="Total reviews"
+            hint={`Buddy reviews · ${summary.induction_feedback} induction feedback`}
             onClick={() => show('reviews')} />
         </div>
       )}
 
       <div className="mb-4">
         <Segmented label="Report" value={tab.name} options={TABS.map((t) => ({ value: t.name, label: t.label }))}
-          onChange={(name) => show(name)} />
+          onChange={(name) => show(name)} wrap />
       </div>
 
       {tab.name === 'joiners' ? (
@@ -152,7 +164,7 @@ export default function ReportsPage() {
       <>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <input
-          className={`${inputCls} max-w-xs`}
+          className={`${inputCls} sm:max-w-xs`}
           placeholder="Search this table"
           aria-label="Search this table"
           value={search}
@@ -215,11 +227,15 @@ export default function ReportsPage() {
           <p className="mt-2 text-xs text-slate-400">
             Showing {shown.length} of {table.rows.length}.
             {tab.attention && ' Highlighted rows need someone to act.'}
-            {table.details && ' Q1 to Q3 are the review questions, each scored out of 5 (set in Settings); Total adds them up. View details shows the questions in full.'}
+            {table.details && ` Q1 to Q${table.columns.filter((c) => /^Q\d+$/.test(c)).length} are the ${
+              tab.name === 'induction' ? 'induction feedback' : 'review'
+            } questions, each scored out of 5 (set in Settings); Total adds them up. View details shows the questions in full${
+              tab.name === 'induction' ? ' and the written answer' : ''
+            }.`}
             {table.buddy_column !== null && ' Click a buddy to see their joiners.'}
           </p>
           {review !== null && table.details?.[review] && (
-            <ReviewDialog joiner={String(table.rows[review][0])} buddy={String(table.rows[review][1])}
+            <ReviewDialog induction={tab.name === 'induction'} joiner={String(table.rows[review][0])} buddy={String(table.rows[review][1])}
               date={String(table.rows[review][2])} detail={table.details[review]} onClose={() => setReview(null)} />
           )}
         </>
