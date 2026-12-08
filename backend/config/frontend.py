@@ -37,4 +37,8 @@ def frontend(request, path=""):
 
     response = FileResponse(open(index, "rb"), content_type="text/html; charset=utf-8")
     response["Cache-Control"] = "no-cache"  # a rebuild changes the script names inside index.html
+    # COMPASS itself and the LMS (settings.EMBED_ORIGINS) may show these pages in a frame; no other site.
+    # (On Vercel the same rule is in vercel.json, as Vercel serves these pages without Django.)
+    response["Content-Security-Policy"] = "frame-ancestors " + " ".join(["'self'", *settings.EMBED_ORIGINS])
+    response.xframe_options_exempt = True  # the rule above replaces Django's "never in a frame"
     return response

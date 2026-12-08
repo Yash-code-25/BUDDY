@@ -48,6 +48,17 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
+# The LMS that shows COMPASS inside its own pages (an iframe), e.g. "https://lms.united-group.in".
+# Only these sites may show COMPASS; any other site is refused. To change it, set COMPASS_EMBED_ORIGINS
+# (comma-separated) in the host's settings AND update the Content-Security-Policy header in vercel.json,
+# which guards the pages Vercel serves itself.
+EMBED_ORIGINS = env_list('COMPASS_EMBED_ORIGINS') or ['https://smart-lms-hub.preview.emergentagent.com']
+if EMBED_ORIGINS and not DEBUG:
+    # Inside the LMS, COMPASS is another site, so the browser sends its sign-in cookie only if allowed.
+    # Forms still need COMPASS's CSRF token, so other sites still cannot send them.
+    SESSION_COOKIE_SAMESITE = 'None'
+    CSRF_COOKIE_SAMESITE = 'None'
+
 # On Vercel each request runs in a short-lived function (the VERCEL variable is set there).
 ON_VERCEL = bool(os.environ.get('VERCEL'))
 

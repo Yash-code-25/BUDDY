@@ -41,6 +41,14 @@ class FrontendServingTests(TestCase):
     def test_the_page_is_never_cached_so_a_rebuild_is_picked_up(self):
         self.assertEqual(self.get("/hr").get("Cache-Control"), "no-cache")
 
+    def test_only_compass_and_the_lms_may_show_the_pages_in_a_frame(self):
+        with override_settings(EMBED_ORIGINS=["https://lms.example.com"]):
+            page = self.get("/hr/joiners")
+        self.assertEqual(page["Content-Security-Policy"], "frame-ancestors 'self' https://lms.example.com")
+        self.assertNotIn("X-Frame-Options", page)  # the rule above replaces Django's "never in a frame"
+        admin = self.client.get("/admin/login/")
+        self.assertEqual(admin["X-Frame-Options"], "DENY")  # the Django admin is never shown in a frame
+
     def test_built_files_are_served_as_they_are(self):
         js = self.get("/assets/app.js")
         self.assertEqual(body(js), b"console.log('compass')")
