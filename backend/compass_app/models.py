@@ -427,6 +427,7 @@ class InductionItem(models.Model):
     # Often a numbered list of topics, one per line; ACTIVITY_MAX_LENGTH in hr_portal/induction.py.
     activity = models.TextField()
     owner = models.CharField(max_length=100, blank=True)  # who it is with: buddy, manager, HR, IT
+    time = models.TimeField(null=True, blank=True)  # when it starts, e.g. 09:30; blank if no set time
     position = models.PositiveIntegerField(default=0)  # order within the week
     # A joiner's own copy of a common Day 1 row, made the first time their Day 1 is changed on their
     # page. From then on they get these copies instead of the common rows.

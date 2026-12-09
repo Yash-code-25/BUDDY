@@ -1,15 +1,55 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Check, CheckCircle2, Circle } from 'lucide-react'
+import { Check, CheckCircle2, Circle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { errorMessage } from '../api'
 import { saveInductionItem } from './api'
 import type { InductionDraft, InductionItem, InductionJoiner, InductionProgress } from './api'
-import { joiningMonth, optionList, useFilterOptions } from './helpers'
+import { COMMON_COLS, PLAN_COLS, formatTime, joiningMonth, noTime, optionList, timeParts, useFilterOptions } from './helpers'
+import type { TimeParts } from './helpers'
 import { FilterBar } from './ui'
 import { inputCls, primary, secondary } from '../styles'
 
 const WEEKS = [1, 2, 3, 4]
-const blankRow = (week: number): InductionDraft => ({ week, day: '', activity: '', owner: '' })
+const blankRow = (week: number): InductionDraft => ({ week, day: '', activity: '', owner: '', time: '' })
+
+/** The form's boxes into "09:30" or "17:05": "" when both boxes are empty, null when they do not make a time. */
+function timeValue({ hour, minute, half }: TimeParts): string | null {
+  if (!hour.trim() && !minute.trim()) return ''
+  const h = Number(hour)
+  const m = Number(minute)
+  if (!/^\d{1,2}$/.test(hour.trim()) || !/^\d{1,2}$/.test(minute.trim()) || h < 1 || h > 12 || m > 59) return null
+  const h24 = (h % 12) + (half === 'PM' ? 12 : 0)
+  return `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+const TIME_ERROR = 'Enter the time as hh : mm, e.g. 09 : 30 AM (hours 1 to 12, minutes 0 to 59), or leave both boxes empty.'
+const compact = `${inputCls} px-1! text-center`
+
+/** Two boxes for the hour and the minutes, then AM or PM (09 : 30 AM), small enough for the Time column. */
+function TimeInput({ value, onChange }: { value: TimeParts; onChange: (t: TimeParts) => void }) {
+  const digits = (s: string) => s.replace(/\D/g, '').slice(0, 2)
+  return (
+    <div role="group" aria-label="Time" className="flex items-center gap-1">
+      <span className="mr-1 text-sm text-slate-500 sm:hidden">Time</span>
+      <div className="w-9 shrink-0">
+        <input className={compact} inputMode="numeric" placeholder="hh" aria-label="Hour" maxLength={2}
+          value={value.hour} onChange={(e) => onChange({ ...value, hour: digits(e.target.value) })} />
+      </div>
+      <span className="font-semibold text-slate-500" aria-hidden>:</span>
+      <div className="w-9 shrink-0">
+        <input className={compact} inputMode="numeric" placeholder="mm" aria-label="Minutes" maxLength={2}
+          value={value.minute} onChange={(e) => onChange({ ...value, minute: digits(e.target.value) })} />
+      </div>
+      <div className="w-16 shrink-0">
+        <select className={`${inputCls} px-2!`} aria-label="AM or PM" value={value.half}
+          onChange={(e) => onChange({ ...value, half: e.target.value as TimeParts['half'] })}>
+          <option>AM</option>
+          <option>PM</option>
+        </select>
+      </div>
+    </div>
+  )
+}
 
 /** Day, activity and "with whom" inputs, shared by the add row and the edit row. */
 function RowFields({ draft, onChange, dayHint }: { draft: InductionDraft; onChange: (d: InductionDraft) => void; dayHint: string }) {
@@ -27,21 +67,29 @@ function RowFields({ draft, onChange, dayHint }: { draft: InductionDraft; onChan
   )
 }
 
-/** Edit one row in place. A joiner's own row can also move to another week; a common Day 1 row cannot. */
-export function EditRow({ item, canMove, joinerId, onSaved, onCancel }: {
+/** Edit one row in place, every box under its column: Day, Activity, With, (Week on a joiner's plan), Time,
+ * then Save and Cancel where Edit and Remove were. A joiner's own row can move to another week; a Day 1 row cannot. */
+export function EditRow({ item, canMove, plan = false, joinerId, onSaved, onCancel }: {
   item: InductionItem
   canMove: boolean
+  plan?: boolean // on a joiner's plan, which has the Ticked column
   joinerId?: number // on a joiner's page: a common Day 1 row is changed for them alone
   onSaved: () => void
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState<InductionDraft>(item)
+  const [time, setTime] = useState<TimeParts>(timeParts(item.time ?? ''))
   const [error, setError] = useState<string | null>(null)
 
   async function save(e: FormEvent) {
     e.preventDefault()
+    const value = timeValue(time)
+    if (value === null) {
+      setError(TIME_ERROR)
+      return
+    }
     try {
-      await saveInductionItem(item.id, draft, joinerId)
+      await saveInductionItem(item.id, { ...draft, time: value }, joinerId)
       onSaved()
     } catch (err) {
       setError(errorMessage(err))
@@ -49,34 +97,47 @@ export function EditRow({ item, canMove, joinerId, onSaved, onCancel }: {
   }
 
   return (
-    <form onSubmit={save}
-      className={`grid gap-2 bg-slate-50 p-3 ${canMove ? 'sm:grid-cols-[8rem_1fr_10rem_6rem_auto]' : 'sm:grid-cols-[8rem_1fr_10rem_auto]'}`}>
+    <form onSubmit={save} className={`grid gap-2 bg-slate-50 px-4 py-3 sm:items-start sm:gap-3 ${plan ? PLAN_COLS : COMMON_COLS}`}>
       <RowFields draft={draft} onChange={setDraft} dayHint="Day" />
-      {canMove && (
-        <select className={inputCls} aria-label="Week" value={draft.week}
+      {plan && (canMove ? (
+        <select className={`${inputCls} px-2!`} aria-label="Week" value={draft.week}
           onChange={(e) => setDraft({ ...draft, week: Number(e.target.value) })}>
           {WEEKS.map((w) => <option key={w} value={w}>Week {w}</option>)}
         </select>
-      )}
-      <div className="flex gap-2">
+      ) : <span className="hidden sm:block" />)}
+      <TimeInput value={time} onChange={setTime} />
+      <span className="hidden sm:block" />
+      {error && <p className="text-sm text-red-700 sm:col-span-full">{error}</p>}
+      <div className="flex gap-2 sm:col-span-full sm:justify-end">
         <button type="submit" className={primary}>Save</button>
         <button type="button" className={secondary} onClick={onCancel}>Cancel</button>
       </div>
-      {error && <p className="text-sm text-red-700 sm:col-span-full">{error}</p>}
     </form>
   )
 }
 
-/** The empty row under a table that adds a new row to it. */
-export function AddRow({ week, dayHint, onAdd }: { week: number; dayHint: string; onAdd: (d: InductionDraft) => Promise<unknown> }) {
+/** The empty row under a table that adds a new row to it, every box under its column. */
+export function AddRow({ week, dayHint, plan = false, onAdd }: {
+  week: number
+  dayHint: string
+  plan?: boolean // on a joiner's plan, which has the Ticked column
+  onAdd: (d: InductionDraft) => Promise<unknown>
+}) {
   const [draft, setDraft] = useState<InductionDraft>(blankRow(week))
+  const [time, setTime] = useState<TimeParts>(noTime)
   const [error, setError] = useState<string | null>(null)
 
   async function add(e: FormEvent) {
     e.preventDefault()
+    const value = timeValue(time)
+    if (value === null) {
+      setError(TIME_ERROR)
+      return
+    }
     try {
-      await onAdd(draft)
+      await onAdd({ ...draft, time: value })
       setDraft(blankRow(week))
+      setTime(noTime)
       setError(null)
     } catch (err) {
       setError(errorMessage(err))
@@ -84,13 +145,85 @@ export function AddRow({ week, dayHint, onAdd }: { week: number; dayHint: string
   }
 
   return (
-    <form onSubmit={add} className="grid gap-2 border-t border-slate-100 p-3 sm:grid-cols-[8rem_1fr_10rem_auto]">
+    <form onSubmit={add} className={`grid gap-2 border-t border-slate-100 px-4 py-3 sm:items-start sm:gap-3 ${plan ? PLAN_COLS : COMMON_COLS}`}>
       <RowFields draft={draft} onChange={setDraft} dayHint={dayHint} />
-      <button type="submit" className={secondary} disabled={!draft.day.trim() || !draft.activity.trim()}>
-        Add row
-      </button>
-      {error && <p className="text-sm text-red-700 sm:col-span-4">{error}</p>}
+      {plan && <span className="hidden sm:block" />}
+      <TimeInput value={time} onChange={setTime} />
+      <span className="hidden sm:block" />
+      {error && <p className="text-sm text-red-700 sm:col-span-full">{error}</p>}
+      <div className="flex sm:col-span-full sm:justify-end">
+        <button type="submit" className={secondary} disabled={!draft.day.trim() || !draft.activity.trim()}>
+          Add row
+        </button>
+      </div>
     </form>
+  )
+}
+
+/** The ⋯ button at the end of a row, opening Edit and Remove. The menu floats over the page (fixed), so a
+ * table's rounded border does not cut it off, and it opens upwards near the bottom of the window. */
+export function RowMenu({ label, onEdit, onRemove }: { label: string; onEdit: () => void; onRemove: () => void }) {
+  const [at, setAt] = useState<{ top?: number; bottom?: number; right: number } | null>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!at) return
+    const close = () => setAt(null)
+    const outside = (e: MouseEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) close()
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        close()
+        button.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', outside)
+    document.addEventListener('keydown', key)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    menu.current?.querySelector('button')?.focus()
+    return () => {
+      document.removeEventListener('mousedown', outside)
+      document.removeEventListener('keydown', key)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [at])
+
+  function toggle() {
+    if (at) return setAt(null)
+    const r = button.current!.getBoundingClientRect()
+    const right = window.innerWidth - r.right
+    setAt(window.innerHeight - r.bottom < 110 ? { bottom: window.innerHeight - r.top + 4, right } : { top: r.bottom + 4, right })
+  }
+
+  const choose = (action: () => void) => () => {
+    setAt(null)
+    action()
+  }
+  const item = 'flex min-h-10 w-full items-center gap-2 px-3 text-left text-sm hover:bg-slate-50 focus:bg-slate-50 focus:outline-none'
+
+  return (
+    <>
+      <button ref={button} type="button" onClick={toggle} aria-label={`Actions for ${label}`} aria-haspopup="menu"
+        aria-expanded={!!at}
+        className="flex h-10 w-10 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
+        <MoreHorizontal size={18} />
+      </button>
+      {at && (
+        <div ref={menu} role="menu" style={{ position: 'fixed', ...at }}
+          className="z-50 w-36 overflow-hidden rounded-md border border-slate-200 bg-white py-1 shadow-lg">
+          <button type="button" role="menuitem" className={`${item} text-slate-700`} onClick={choose(onEdit)}>
+            <Pencil size={15} /> Edit
+          </button>
+          <button type="button" role="menuitem" className={`${item} text-red-700`} onClick={choose(onRemove)}>
+            <Trash2 size={15} /> Remove
+          </button>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -187,6 +320,7 @@ export function PlanView({ induction }: { induction: InductionProgress }) {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="min-w-0 [overflow-wrap:anywhere] text-xs font-semibold uppercase tracking-wide text-slate-500">{i.day}</span>
+                        {i.time && <span className="text-xs font-semibold text-brand">{formatTime(i.time)}</span>}
                         {i.common && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">Common Day 1</span>}
                       </div>
                       <p className={`mt-0.5 whitespace-pre-line min-w-0 [overflow-wrap:anywhere] text-sm ${i.done ? 'text-slate-500' : 'font-medium text-slate-800'}`}>{i.activity}</p>

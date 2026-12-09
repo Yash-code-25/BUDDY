@@ -90,7 +90,8 @@ type PairingInfo = {
   reviewed: boolean
 }
 
-export type InductionItem = { id: number; week: number; day: string; activity: string; owner: string }
+/** `time` is "09:30" or "17:05" (24-hour), or "" when the row has no set time. Shown as 09:30 AM. */
+export type InductionItem = { id: number; week: number; day: string; activity: string; owner: string; time: string }
 export type InductionDraft = Omit<InductionItem, 'id'>
 export type InductionProgress = {
   start_date: string

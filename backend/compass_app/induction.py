@@ -49,7 +49,7 @@ def make_own_day_one(joiner) -> dict:
     copies = {}
     for common in InductionItem.objects.filter(joiner__isnull=True):
         copies[common.pk] = InductionItem.objects.create(
-            joiner=joiner, week=1, day=common.day, activity=common.activity, owner=common.owner,
+            joiner=joiner, week=1, day=common.day, activity=common.activity, owner=common.owner, time=common.time,
             position=common.position, day_one=True, copied_from=common,
         )
     for tick in InductionTick.objects.filter(joiner=joiner, item_id__in=copies):
@@ -70,6 +70,11 @@ def use_common_day_one(joiner):
         copy.delete()
     type(joiner).objects.filter(pk=joiner.pk).update(own_day_one=False)
     joiner.own_day_one = False
+
+
+def time_text(value) -> str:
+    """An induction row's time as the screens send and read it: "09:30" (24-hour), or "" for none."""
+    return value.strftime("%H:%M") if value else ""
 
 
 def percent(done: int, total: int) -> int:
@@ -95,7 +100,7 @@ def progress(joiner, start_date=None) -> dict:
             {
                 "week": w,
                 "items": [
-                    {"id": i.pk, "day": i.day, "activity": i.activity, "owner": i.owner,
+                    {"id": i.pk, "day": i.day, "activity": i.activity, "owner": i.owner, "time": time_text(i.time),
                      "done": i.pk in done, "common": i.joiner_id is None, "day_one": is_day_one(i)}
                     for i in items if i.week == w
                 ],

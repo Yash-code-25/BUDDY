@@ -4,10 +4,10 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { errorMessage } from '../api'
 import { addInductionItem, getInduction, getInductionJoiners, removeInductionItem } from './api'
 import type { InductionItem, InductionJoiner } from './api'
-import { filterInductionJoiners, formatDate, useLoad } from './helpers'
-import { AddRow, EditRow, InductionFilters, PercentBar } from './InductionParts'
+import { COMMON_COLS, filterInductionJoiners, formatDate, formatTime, useLoad } from './helpers'
+import { AddRow, EditRow, InductionFilters, PercentBar, RowMenu } from './InductionParts'
 import { DataView, LoadState, PageTitle } from './ui'
-import { rowAction, secondary } from '../styles'
+import { secondary } from '../styles'
 
 /** The Day 1 rows every joiner gets. */
 function CommonDayOne() {
@@ -50,21 +50,21 @@ function CommonDayOne() {
       <LoadState error={error} loading={!items} />
       {items && items.length > 0 && (
         <div className="mt-2 divide-y divide-slate-100">
-          <div className="hidden px-4 py-2 text-xs font-medium text-slate-500 sm:grid sm:grid-cols-[8rem_1fr_10rem_9rem] sm:gap-3">
-            <span>Day</span><span>Activity</span><span>With</span><span />
+          <div className={`hidden px-4 py-2 text-xs font-medium text-slate-500 sm:grid sm:gap-3 ${COMMON_COLS}`}>
+            <span>Day</span><span>Activity</span><span>With</span><span>Time</span><span />
           </div>
           {items.map((item) =>
             editing === item.id ? (
               <EditRow key={item.id} item={item} canMove={false} onCancel={() => setEditing(null)}
                 onSaved={() => { setEditing(null); reload() }} />
             ) : (
-              <div key={item.id} className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[8rem_1fr_10rem_9rem] sm:items-center sm:gap-3">
+              <div key={item.id} className={`grid gap-1 px-4 py-3 text-sm sm:items-center sm:gap-3 ${COMMON_COLS}`}>
                 <span className="min-w-0 [overflow-wrap:anywhere] text-slate-500">{item.day}</span>
                 <span className="whitespace-pre-line min-w-0 [overflow-wrap:anywhere] font-medium text-slate-800">{item.activity}</span>
                 <span className="min-w-0 [overflow-wrap:anywhere] text-slate-600">{item.owner && <span className="sm:hidden">With </span>}{item.owner}</span>
-                <span className="flex gap-3 sm:justify-end">
-                  <button className={rowAction} onClick={() => setEditing(item.id)}>Edit</button>
-                  <button className="min-h-10 font-medium text-red-700 hover:text-red-800 hover:underline" onClick={() => remove(item)}>Remove</button>
+                <span className="whitespace-nowrap text-slate-600">{item.time && <span className="sm:hidden">At </span>}{formatTime(item.time)}</span>
+                <span className="flex sm:justify-end">
+                  <RowMenu label={item.day} onEdit={() => setEditing(item.id)} onRemove={() => remove(item)} />
                 </span>
               </div>
             ),

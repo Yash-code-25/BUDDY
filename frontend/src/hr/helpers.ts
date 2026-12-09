@@ -139,3 +139,29 @@ export function filterInductionJoiners(rows: InductionJoiner[], params: URLSearc
     (!month || joiningMonth(r.date_of_joining) === month) &&
     (!buddy || (buddy === 'yes') === !!r.buddy))
 }
+
+// ---------- induction row times ----------
+
+/** A row's time as the form holds it: the hour box, the minutes box and AM or PM. */
+export type TimeParts = { hour: string; minute: string; half: 'AM' | 'PM' }
+export const noTime: TimeParts = { hour: '', minute: '', half: 'AM' }
+
+/** "09:30" or "17:05" (24-hour, as the server keeps it) into the form's boxes: 09 : 30 AM, 05 : 05 PM. */
+export function timeParts(time: string): TimeParts {
+  const match = /^(\d{2}):(\d{2})$/.exec(time)
+  if (!match) return noTime
+  const h = Number(match[1])
+  return { hour: String(h % 12 || 12).padStart(2, '0'), minute: match[2], half: h < 12 ? 'AM' : 'PM' }
+}
+
+/** "17:05" as the screens show it: "05:05 PM". Blank stays blank. */
+export function formatTime(time: string) {
+  const { hour, minute, half } = timeParts(time)
+  return hour ? `${hour}:${minute} ${half}` : ''
+}
+
+// The columns of the induction tables and of their add and edit rows, so every box sits under its header.
+// The common Day 1: Day, Activity, With, Time, then the ⋯ menu (Edit, Remove).
+export const COMMON_COLS = 'sm:grid-cols-[7rem_minmax(0,1fr)_7.5rem_9.75rem_2.5rem]'
+// A joiner's plan: the same with Ticked (or, while editing, the Week) before Time.
+export const PLAN_COLS = 'sm:grid-cols-[7rem_minmax(0,1fr)_7.5rem_5rem_9.75rem_2.5rem]'

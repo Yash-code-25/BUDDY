@@ -324,6 +324,34 @@ class InductionAdminTests(AdminBase):
         self.client.patch(f"{self.URL}{saved['id']}/", {"activity": edited}, format="json")
         self.assertEqual(self.client.get(self.URL).data[0]["activity"], edited)
 
+    def test_a_row_can_have_a_time(self):
+        a = self.client.post(self.URL, {"day": "Day 1", "activity": "Welcome", "time": "09:30"}, format="json").data
+        b = self.client.post(self.URL, {"day": "Day 1", "activity": "Lunch"}, format="json").data  # no time
+        self.assertEqual((a["time"], b["time"]), ("09:30", ""))
+        self.client.patch(f"{self.URL}{a['id']}/", {"time": "17:05"}, format="json")  # 05:05 PM
+        self.assertEqual(self.client.get(self.URL).data[0]["time"], "17:05")
+        self.client.patch(f"{self.URL}{a['id']}/", {"activity": "Welcome kit"}, format="json")  # time untouched
+        self.assertEqual(self.client.get(self.URL).data[0]["time"], "17:05")
+        self.client.patch(f"{self.URL}{a['id']}/", {"time": ""}, format="json")  # cleared
+        self.assertEqual(self.client.get(self.URL).data[0]["time"], "")
+        for bad in ("25:00", "9.30", "09:30 AM"):
+            r = self.client.post(self.URL, {"day": "Day 1", "activity": "X", "time": bad}, format="json")
+            self.assertEqual(r.status_code, 400, bad)
+            self.assertIn("Time must look like 09:30 AM", str(r.data))
+        self.assertTrue(AuditLog.objects.filter(action="induction_item_edited").exists())
+
+    def test_the_time_reaches_the_joiners_plan_and_their_own_day_1(self):
+        common = self.client.post(self.URL, {"day": "Day 1", "activity": "Welcome", "time": "09:30"}, format="json").data
+        url = f"{self.URL}joiners/{self.mumbai.pk}/"
+        self.client.post(url, {"week": 2, "day": "Day 6", "activity": "Shadow", "time": "14:00"}, format="json")
+        weeks = self.client.get(url).data["induction"]["weeks"]
+        self.assertEqual([(i["activity"], i["time"]) for i in weeks[0]["items"] + weeks[1]["items"]],
+                         [("Welcome", "09:30"), ("Shadow", "14:00")])
+        # changing Day 1 for this joiner alone copies the common rows, time included
+        self.client.patch(f"{self.URL}{common['id']}/?joiner={self.mumbai.pk}", {"activity": "Welcome, Mumbai"}, format="json")
+        mine = self.client.get(url).data["induction"]["weeks"][0]["items"][0]
+        self.assertEqual((mine["activity"], mine["time"], mine["common"]), ("Welcome, Mumbai", "09:30", False))
+
     def test_a_too_long_activity_is_refused_not_cut_short(self):
         r = self.client.post(self.URL, {"day": "Day 1", "activity": "x" * 2001}, format="json")
         self.assertEqual(r.status_code, 400)

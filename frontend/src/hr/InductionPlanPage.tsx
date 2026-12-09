@@ -4,10 +4,10 @@ import { ChevronLeft } from 'lucide-react'
 import { errorMessage } from '../api'
 import { addJoinerInductionItem, getInductionPlan, removeInductionItem, restoreCommonDayOne } from './api'
 import type { InductionProgress } from './api'
-import { formatDate, useLoad } from './helpers'
-import { AddRow, DoneMark, EditRow, PercentBar } from './InductionParts'
+import { PLAN_COLS, formatDate, formatTime, useLoad } from './helpers'
+import { AddRow, DoneMark, EditRow, PercentBar, RowMenu } from './InductionParts'
 import { LoadState, PageTitle } from './ui'
-import { linkButton, panel, rowAction } from '../styles'
+import { linkButton, panel } from '../styles'
 
 type PlanItem = InductionProgress['weeks'][number]['items'][number]
 
@@ -90,30 +90,30 @@ export default function InductionPlanPage() {
                   )}
                   {rows.length > 0 && (
                     <div className="divide-y divide-slate-100">
-                      <div className="hidden px-4 py-2 text-xs font-medium text-slate-500 sm:grid sm:grid-cols-[8rem_1fr_10rem_4.5rem_8rem] sm:gap-3">
-                        <span>Day</span><span>Activity</span><span>With</span><span>Ticked</span><span />
+                      <div className={`hidden px-4 py-2 text-xs font-medium text-slate-500 sm:grid sm:gap-3 ${PLAN_COLS}`}>
+                        <span>Day</span><span>Activity</span><span>With</span><span>Ticked</span><span>Time</span><span />
                       </div>
                       {rows.map((item) =>
                         editing === item.id ? (
-                          <EditRow key={item.id} item={{ ...item, week }} canMove={!item.day_one} joinerId={id} onCancel={() => setEditing(null)}
+                          <EditRow key={item.id} item={{ ...item, week }} canMove={!item.day_one} plan joinerId={id} onCancel={() => setEditing(null)}
                             onSaved={() => { setEditing(null); reload() }} />
                         ) : (
                           <div key={item.id}
-                            className={`grid gap-1 px-4 py-3 text-sm sm:grid-cols-[8rem_1fr_10rem_4.5rem_8rem] sm:items-center sm:gap-3 ${item.day_one ? 'bg-slate-50/60' : ''}`}>
+                            className={`grid gap-1 px-4 py-3 text-sm sm:items-center sm:gap-3 ${PLAN_COLS} ${item.day_one ? 'bg-slate-50/60' : ''}`}>
                             <span className="min-w-0 [overflow-wrap:anywhere] text-slate-500">{item.day}</span>
                             <span className="whitespace-pre-line min-w-0 [overflow-wrap:anywhere] font-medium text-slate-800">{item.activity}</span>
                             <span className="min-w-0 [overflow-wrap:anywhere] text-slate-600">{item.owner && <span className="sm:hidden">With </span>}{item.owner}</span>
                             <DoneMark done={item.done} />
-                            <span className="flex gap-3 sm:justify-end">
-                              <button className={rowAction} onClick={() => setEditing(item.id)}>Edit</button>
-                              <button className="min-h-10 font-medium text-red-700 hover:text-red-800 hover:underline" onClick={() => remove(item)}>Remove</button>
+                            <span className="whitespace-nowrap text-slate-600">{item.time && <span className="sm:hidden">At </span>}{formatTime(item.time)}</span>
+                            <span className="flex sm:justify-end">
+                              <RowMenu label={item.day} onEdit={() => setEditing(item.id)} onRemove={() => remove(item)} />
                             </span>
                           </div>
                         ),
                       )}
                     </div>
                   )}
-                  <AddRow week={week} dayHint={week === 1 ? 'Day (e.g. Day 1 or Day 2)' : `Day (e.g. Day ${week * 5 - 3})`}
+                  <AddRow week={week} plan dayHint={week === 1 ? 'Day (e.g. Day 1 or Day 2)' : `Day (e.g. Day ${week * 5 - 3})`}
                     onAdd={async (d) => { await addJoinerInductionItem(id, d); reload() }} />
                 </section>
               )

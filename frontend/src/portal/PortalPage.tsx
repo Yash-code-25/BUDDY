@@ -9,6 +9,7 @@ import { confirmAttendance, getMe, retakeProfile, saveInterests, sendInductionFe
 import type { BuddyClub, BuddyMe, Club, Induction, Interests, JoinerMe, Me } from './api'
 import { primary, secondary } from '../styles'
 import { useSubmit } from '../useSubmit'
+import { formatTime } from '../hr/helpers'
 
 const date = (d: string | null) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
@@ -108,7 +109,7 @@ function InductionTable({ induction, onTick }: { induction: Induction; onTick?: 
           {shown.items.map((item) => {
             const body = (
               <div className="min-w-0 flex-1">
-                <span className="block min-w-0 [overflow-wrap:anywhere] text-xs font-semibold uppercase tracking-wide text-slate-500">{item.day}</span>
+                <span className="block min-w-0 [overflow-wrap:anywhere] text-xs font-semibold uppercase tracking-wide text-slate-500">{item.day}{item.time && <span className="ml-2 normal-case tracking-normal text-brand">{formatTime(item.time)}</span>}</span>
                 <span className={`mt-0.5 block whitespace-pre-line min-w-0 [overflow-wrap:anywhere] ${item.done ? 'text-slate-400' : 'text-slate-800'}`}>
                   {item.activity}
                 </span>

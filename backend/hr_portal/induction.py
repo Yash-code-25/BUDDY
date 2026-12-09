@@ -1,13 +1,16 @@
 """The induction plans. Day 1 is common: every joiner gets the same rows. From Day 2 to the end of
 week 4 each joiner has their own plan, which the Program admin writes on that joiner's page."""
 from collections import defaultdict
+from datetime import datetime
 
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response as ApiResponse
 
-from compass_app.induction import current_pairing, make_own_day_one, percent, progress, use_common_day_one
+from compass_app.induction import (
+    current_pairing, make_own_day_one, percent, progress, time_text, use_common_day_one,
+)
 from compass_app.models import AuditLog, InductionItem, InductionTick, Joiner, Pairing
 
 from .access import AdminView
@@ -19,7 +22,19 @@ OWNER_MAX_LENGTH = 100
 
 
 def item_payload(item):
-    return {"id": item.pk, "week": item.week, "day": item.day, "activity": item.activity, "owner": item.owner}
+    return {"id": item.pk, "week": item.week, "day": item.day, "activity": item.activity, "owner": item.owner,
+            "time": time_text(item.time)}
+
+
+def clean_time(value):
+    """"09:30" or "17:05" (24-hour; the form turns 09:30 AM / 05:05 PM into these), or blank for none."""
+    value = str(value or "").strip()
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%H:%M").time()
+    except ValueError:
+        raise ValidationError("Time must look like 09:30 AM.")
 
 
 def clean(data, current=None, common=False) -> dict:
@@ -43,6 +58,7 @@ def clean(data, current=None, common=False) -> dict:
         if len(value) > size:
             raise ValidationError(f"{label} can be at most {size} characters (this one has {len(value)}).")
         out[field] = value
+    out["time"] = clean_time(data["time"] if "time" in data else current.get("time", ""))
     return out
 
 
@@ -56,7 +72,7 @@ def add_item(request, joiner=None):
         n=Max("position"))["n"]
     item = InductionItem.objects.create(**data, joiner=joiner, position=(last or 0) + 1, day_one=day_one)
     AuditLog.record("induction_item_added", item, user=request.user,
-                    after={**data, **({"joiner": joiner.name} if joiner else {})})
+                    after={**{k: item_payload(item)[k] for k in data}, **({"joiner": joiner.name} if joiner else {})})
     return ApiResponse(item_payload(item), status=201)
 
 
@@ -107,7 +123,7 @@ class InductionItemView(AdminView):
             setattr(item, field, value)
         item.save()
         AuditLog.record("induction_item_edited", item, user=request.user,
-                        before={k: before[k] for k in data}, after=data)
+                        before={k: before[k] for k in data}, after={k: item_payload(item)[k] for k in data})
         return ApiResponse(item_payload(item))
 
     def delete(self, request, pk):
