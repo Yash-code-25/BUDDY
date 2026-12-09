@@ -15,11 +15,13 @@ const blankRow = (week: number): InductionDraft => ({ week, day: '', activity: '
 function RowFields({ draft, onChange, dayHint }: { draft: InductionDraft; onChange: (d: InductionDraft) => void; dayHint: string }) {
   return (
     <>
-      <input className={inputCls} placeholder={dayHint} aria-label="Day" value={draft.day}
+      <input className={inputCls} placeholder={dayHint} aria-label="Day" value={draft.day} maxLength={100}
         onChange={(e) => onChange({ ...draft, day: e.target.value })} />
-      <input className={inputCls} placeholder="Activity" aria-label="Activity" value={draft.activity}
+      {/* Often a numbered list of topics: one per line, kept as typed. Same limit as the server. */}
+      <textarea className={`${inputCls} min-h-10 resize-y`} placeholder="Activity (one topic per line)" aria-label="Activity"
+        rows={Math.min(8, Math.max(1, draft.activity.split('\n').length))} maxLength={2000} value={draft.activity}
         onChange={(e) => onChange({ ...draft, activity: e.target.value })} />
-      <input className={inputCls} placeholder="With (e.g. Buddy)" aria-label="With" value={draft.owner}
+      <input className={inputCls} placeholder="With (e.g. Buddy)" aria-label="With" value={draft.owner} maxLength={100}
         onChange={(e) => onChange({ ...draft, owner: e.target.value })} />
     </>
   )
@@ -184,11 +186,11 @@ export function PlanView({ induction }: { induction: InductionProgress }) {
                       : <Circle size={20} className="mt-0.5 shrink-0 text-slate-300" aria-label="Not done yet" />}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-words text-xs font-semibold uppercase tracking-wide text-slate-500">{i.day}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere] text-xs font-semibold uppercase tracking-wide text-slate-500">{i.day}</span>
                         {i.common && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">Common Day 1</span>}
                       </div>
-                      <p className={`mt-0.5 break-words text-sm ${i.done ? 'text-slate-500' : 'font-medium text-slate-800'}`}>{i.activity}</p>
-                      {i.owner && <p className="mt-0.5 break-words text-xs text-slate-500">With {i.owner}</p>}
+                      <p className={`mt-0.5 whitespace-pre-line min-w-0 [overflow-wrap:anywhere] text-sm ${i.done ? 'text-slate-500' : 'font-medium text-slate-800'}`}>{i.activity}</p>
+                      {i.owner && <p className="mt-0.5 min-w-0 [overflow-wrap:anywhere] text-xs text-slate-500">With {i.owner}</p>}
                     </div>
                   </li>
                 ))}

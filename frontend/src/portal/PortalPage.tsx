@@ -108,11 +108,11 @@ function InductionTable({ induction, onTick }: { induction: Induction; onTick?: 
           {shown.items.map((item) => {
             const body = (
               <div className="min-w-0 flex-1">
-                <span className="block break-words text-xs font-semibold uppercase tracking-wide text-slate-500">{item.day}</span>
-                <span className={`mt-0.5 block break-words ${item.done ? 'text-slate-400' : 'text-slate-800'}`}>
+                <span className="block min-w-0 [overflow-wrap:anywhere] text-xs font-semibold uppercase tracking-wide text-slate-500">{item.day}</span>
+                <span className={`mt-0.5 block whitespace-pre-line min-w-0 [overflow-wrap:anywhere] ${item.done ? 'text-slate-400' : 'text-slate-800'}`}>
                   {item.activity}
                 </span>
-                {item.owner && <span className="mt-0.5 block break-words text-xs text-slate-500">With {item.owner}</span>}
+                {item.owner && <span className="mt-0.5 block min-w-0 [overflow-wrap:anywhere] text-xs text-slate-500">With {item.owner}</span>}
               </div>
             )
             return (

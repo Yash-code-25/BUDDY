@@ -311,6 +311,25 @@ class InductionAdminTests(AdminBase):
         self.assertEqual(len(self.client.get(self.URL).data), 1)
         self.assertTrue(AuditLog.objects.filter(action="induction_item_removed").exists())
 
+    def test_a_long_activity_is_kept_whole_with_its_line_breaks(self):
+        # A numbered list of topics, well over the old 200-character limit that cut it short.
+        topics = "\n".join(f"{n}. Topic number {n} of the IT induction, explained in some detail" for n in range(1, 13))
+        self.assertGreater(len(topics), 600)
+        day = "Day 2 - Design & development, with the product and factory teams"  # over the old 40
+        row = self.client.post(self.URL, {"day": day, "activity": topics, "owner": "Kanhaiya Yadav"}, format="json")
+        self.assertEqual(row.status_code, 201)
+        saved = self.client.get(self.URL).data[0]
+        self.assertEqual((saved["day"], saved["activity"]), (day, topics))  # nothing lost on the way back
+        edited = topics + "\n13. Business applications and software"
+        self.client.patch(f"{self.URL}{saved['id']}/", {"activity": edited}, format="json")
+        self.assertEqual(self.client.get(self.URL).data[0]["activity"], edited)
+
+    def test_a_too_long_activity_is_refused_not_cut_short(self):
+        r = self.client.post(self.URL, {"day": "Day 1", "activity": "x" * 2001}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Activity can be at most 2000 characters", str(r.data))
+        self.assertEqual(self.client.get(self.URL).data, [])
+
     def test_each_joiner_has_their_own_plan_after_day_1(self):
         other = self.pune
         self.client.post(self.URL, {"day": "Workstation", "activity": "Laptop"}, format="json")

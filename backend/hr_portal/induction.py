@@ -12,6 +12,11 @@ from compass_app.models import AuditLog, InductionItem, InductionTick, Joiner, P
 
 from .access import AdminView
 
+# The longest each field of a row may be. The same limits are on the form (InductionParts.tsx).
+DAY_MAX_LENGTH = 100
+ACTIVITY_MAX_LENGTH = 2000  # room for a numbered list of topics
+OWNER_MAX_LENGTH = 100
+
 
 def item_payload(item):
     return {"id": item.pk, "week": item.week, "day": item.day, "activity": item.activity, "owner": item.owner}
@@ -28,12 +33,16 @@ def clean(data, current=None, common=False) -> dict:
         if not isinstance(week, int) or isinstance(week, bool) or not 1 <= week <= 4:
             raise ValidationError("Week must be 1, 2, 3 or 4.")
     out = {"week": week}
-    for field, label, size, required in (("day", "Day", 40, True), ("activity", "Activity", 200, True),
-                                         ("owner", "With", 100, False)):
+    for field, label, size, required in (("day", "Day", DAY_MAX_LENGTH, True),
+                                         ("activity", "Activity", ACTIVITY_MAX_LENGTH, True),
+                                         ("owner", "With", OWNER_MAX_LENGTH, False)):
         value = str(data.get(field, current.get(field, ""))).strip()
         if required and not value:
             raise ValidationError(f"{label} cannot be empty.")
-        out[field] = value[:size]
+        # Never cut the text short without saying so: the admin would lose the end of it.
+        if len(value) > size:
+            raise ValidationError(f"{label} can be at most {size} characters (this one has {len(value)}).")
+        out[field] = value
     return out
 
 

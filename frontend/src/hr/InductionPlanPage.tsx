@@ -61,7 +61,7 @@ export default function InductionPlanPage() {
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0">
                   <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
-                  <dd className={`mt-0.5 break-words font-medium ${label === 'Buddy' && !joiner.buddy ? 'text-slate-400' : 'text-ink'}`}>{value}</dd>
+                  <dd className={`mt-0.5 min-w-0 [overflow-wrap:anywhere] font-medium ${label === 'Buddy' && !joiner.buddy ? 'text-slate-400' : 'text-ink'}`}>{value}</dd>
                 </div>
               ))}
             </dl>
@@ -100,9 +100,9 @@ export default function InductionPlanPage() {
                         ) : (
                           <div key={item.id}
                             className={`grid gap-1 px-4 py-3 text-sm sm:grid-cols-[8rem_1fr_10rem_4.5rem_8rem] sm:items-center sm:gap-3 ${item.day_one ? 'bg-slate-50/60' : ''}`}>
-                            <span className="break-words text-slate-500">{item.day}</span>
-                            <span className="break-words font-medium text-slate-800">{item.activity}</span>
-                            <span className="break-words text-slate-600">{item.owner && <span className="sm:hidden">With </span>}{item.owner}</span>
+                            <span className="min-w-0 [overflow-wrap:anywhere] text-slate-500">{item.day}</span>
+                            <span className="whitespace-pre-line min-w-0 [overflow-wrap:anywhere] font-medium text-slate-800">{item.activity}</span>
+                            <span className="min-w-0 [overflow-wrap:anywhere] text-slate-600">{item.owner && <span className="sm:hidden">With </span>}{item.owner}</span>
                             <DoneMark done={item.done} />
                             <span className="flex gap-3 sm:justify-end">
                               <button className={rowAction} onClick={() => setEditing(item.id)}>Edit</button>

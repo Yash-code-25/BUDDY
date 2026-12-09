@@ -59,9 +59,9 @@ function CommonDayOne() {
                 onSaved={() => { setEditing(null); reload() }} />
             ) : (
               <div key={item.id} className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[8rem_1fr_10rem_9rem] sm:items-center sm:gap-3">
-                <span className="break-words text-slate-500">{item.day}</span>
-                <span className="break-words font-medium text-slate-800">{item.activity}</span>
-                <span className="break-words text-slate-600">{item.owner && <span className="sm:hidden">With </span>}{item.owner}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere] text-slate-500">{item.day}</span>
+                <span className="whitespace-pre-line min-w-0 [overflow-wrap:anywhere] font-medium text-slate-800">{item.activity}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere] text-slate-600">{item.owner && <span className="sm:hidden">With </span>}{item.owner}</span>
                 <span className="flex gap-3 sm:justify-end">
                   <button className={rowAction} onClick={() => setEditing(item.id)}>Edit</button>
                   <button className="min-h-10 font-medium text-red-700 hover:text-red-800 hover:underline" onClick={() => remove(item)}>Remove</button>
@@ -129,12 +129,12 @@ export default function InductionPage() {
             card={(r) => (
               <div>
                 <div className="min-w-0">
-                  <div className="break-words font-semibold">{r.name}</div>
-                  <div className="break-words text-xs text-slate-500">{r.candidate_id} · {r.department} · {r.location}</div>
+                  <div className="min-w-0 [overflow-wrap:anywhere] font-semibold">{r.name}</div>
+                  <div className="min-w-0 [overflow-wrap:anywhere] text-xs text-slate-500">{r.candidate_id} · {r.department} · {r.location}</div>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
                   <div><div className="text-xs text-slate-500">Joining</div>{formatDate(r.date_of_joining)}</div>
-                  <div className="min-w-0"><div className="text-xs text-slate-500">Buddy</div><div className="break-words">{r.buddy ?? 'Not yet'}</div></div>
+                  <div className="min-w-0"><div className="text-xs text-slate-500">Buddy</div><div className="min-w-0 [overflow-wrap:anywhere]">{r.buddy ?? 'Not yet'}</div></div>
                   <div><div className="text-xs text-slate-500">Own plan</div>
                     {r.own_items ? `${r.own_items} ${r.own_items === 1 ? 'row' : 'rows'}` : <span className="whitespace-nowrap text-amber-700">None yet</span>}
                   </div>

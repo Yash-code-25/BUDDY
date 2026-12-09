@@ -423,8 +423,9 @@ class InductionItem(models.Model):
     joiner = models.ForeignKey("Joiner", null=True, blank=True, on_delete=models.CASCADE,
                                related_name="induction_items")  # empty: common Day 1 for everyone
     week = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(4)])
-    day = models.CharField(max_length=40)  # e.g. "Day 1" or "Days 2-3"
-    activity = models.CharField(max_length=200)
+    day = models.CharField(max_length=100)  # e.g. "Day 1" or "Day 2 - Design & development"
+    # Often a numbered list of topics, one per line; ACTIVITY_MAX_LENGTH in hr_portal/induction.py.
+    activity = models.TextField()
     owner = models.CharField(max_length=100, blank=True)  # who it is with: buddy, manager, HR, IT
     position = models.PositiveIntegerField(default=0)  # order within the week
     # A joiner's own copy of a common Day 1 row, made the first time their Day 1 is changed on their
