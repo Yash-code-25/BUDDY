@@ -133,22 +133,37 @@ def send_login_details(person, kind: str, code: str, stamp: str) -> bool:
     not the body."""
     to = person.personal_email if kind == "joiner" else person.email
     login_id = person.candidate_id if kind == "joiner" else person.employee_id
-    credentials = (
-        f"[[Sign in to COMPASS|{frontend_url()}/login]]\n\n"
-        f"Username: **{login_id}**\n"
-        f"Password: **{code}**\n\n"
-        "Keep this email: you use the same password every time you sign in.\n\n"
-    )
     if kind == "joiner":
+        from compass_app.models import Joiner
+
+        # What to do after signing in: only while the joiner still has the questions to answer.
+        first_steps = (
+            "After you login, head over to the 5 point Quiz on the Home Page and fill it up with your responses "
+            "(there is no RIGHT or WRONG answer). You should also click on the Club section and fill in your "
+            "interests in different activities.\n\n"
+        ) if person.compass_status == Joiner.Status.AWAITING_ASSESSMENT else ""
         body = (
             "Here are your login details for COMPASS, United Group's buddy programme portal.\n\n"
-            + credentials + joiner_questions(person)
+            f"[[Sign in to COMPASS|{frontend_url()}/login]]\n\n"
+            f"Username: **{login_id}**\n"
+            f"Password: **{code}**\n\n"
+            + first_steps
+            + "Keep this email: you use the same password every time you sign in.\n\n"
+            + joiner_questions(person)
             + "In COMPASS you'll also meet your buddy and follow your 4-week induction.\n\n"
         )
     else:
         body = (
-            "You have been added to the COMPASS buddy pool. In COMPASS you complete your buddy profile "
-            "(five short questions) and see the joiners assigned to you.\n\n" + credentials
+            "Thank you for becoming a part of the growing **Buddy Champions** under the COMPASS program.\n\n"
+            "To get you started, please click on the login link below and fill in the Username and Password, "
+            "and just answer simple questions about your work style (there is no RIGHT or WRONG answer). "
+            "Along with this, do fill in your interest in activities, under the **Clubs** section. That's it!\n\n"
+            f"[[Sign in to COMPASS|{frontend_url()}/login]]\n\n"
+            f"Username: **{login_id}**\n"
+            f"Password: **{code}**\n\n"
+            "As you match with an incoming new joiner, we will let you know about the possible match and the "
+            "date your journey with the new joiner starts.\n\n"
+            "Once again, thank you for saying 'Yes'. We truly appreciate it.\n\n"
         )
     return send_once(
         f"login_details:{kind}:{person.pk}:{stamp}", to, "Your COMPASS login details",

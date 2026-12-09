@@ -116,6 +116,12 @@ class LoginDetailsTests(PortalBase):
         code = login_code(email)
         self.assertRegex(code, r"^[A-Za-z2-9]{8}$")
         self.assertEqual(Joiner.objects.get(candidate_id="C900").password, code)  # kept for later emails
+        # what to do after signing in: right below the password, above "Keep this email"
+        steps = "After you login, head over to the 5 point Quiz on the Home Page"
+        self.assertIn(steps, email.body)
+        self.assertIn("click on the Club section and fill in your interests in different activities.", email.body)
+        self.assertLess(email.body.index("Password:"), email.body.index(steps))
+        self.assertLess(email.body.index(steps), email.body.index("Keep this email"))
         self.client.logout()
         self.assertEqual(self.sign_in("C900", code).data["to"], "/portal")
 
@@ -123,12 +129,30 @@ class LoginDetailsTests(PortalBase):
         r = self.client.post("/api/hr/buddies/", {"employee_id": "E9", "name": "Om Patil", "email": "om@x.com",
                                                   "department": "Sales", "location": "Mumbai"}, format="json")
         self.assertEqual(r.status_code, 201)
-        self.assertIn("Username: E9", next(m for m in mail.outbox if m.to == ["om@x.com"]).body)
+        email = next(m for m in mail.outbox if m.to == ["om@x.com"])
+        self.assertEqual(email.subject, "Your COMPASS login details")
+        self.assertIn("Username: E9", email.body)
+        self.assertRegex(login_code(email), r"^[A-Za-z2-9]{8}$")
+        # the Buddy Champions welcome, with the login details right after "the login link below"
+        self.assertIn("Hi Om,", email.body)
+        self.assertIn("the growing Buddy Champions under the COMPASS program", email.body)
+        self.assertIn("under the Clubs section. That's it!", email.body)
+        self.assertIn("thank you for saying 'Yes'. We truly appreciate it.", email.body)
+        self.assertLess(email.body.index("login link below"), email.body.index("Username: E9"))
+        self.assertLess(email.body.index("Username: E9"), email.body.index("As you match"))
 
     def test_send_login_details_sends_the_same_password_again(self):
         for _ in range(2):
             self.client.post(f"/api/hr/joiners/{self.joiner.pk}/action/", {"action": "send_login"}, format="json")
             self.assertEqual(login_code(mail.outbox[-1]), "111111")
+
+    def test_a_joiner_who_has_answered_is_not_sent_to_the_quiz_again(self):
+        Joiner.objects.filter(pk=self.joiner.pk).update(compass_status=Joiner.Status.PAIRED)
+        self.client.post(f"/api/hr/joiners/{self.joiner.pk}/action/", {"action": "send_login"}, format="json")
+        body = mail.outbox[-1].body
+        self.assertIn("Username: C1", body)
+        self.assertNotIn("head over to the 5 point Quiz", body)
+        self.assertIn("Keep this email", body)
         self.client.logout()
         self.assertEqual(self.sign_in("C1", "111111").status_code, 200)  # it keeps working
 
