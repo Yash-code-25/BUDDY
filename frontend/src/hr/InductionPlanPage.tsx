@@ -2,10 +2,10 @@ import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { errorMessage } from '../api'
-import { addJoinerInductionItem, getInductionPlan, removeInductionItem, restoreCommonDayOne } from './api'
+import { addJoinerInductionItem, getInductionPlan, moveInductionItem, removeInductionItem, restoreCommonDayOne } from './api'
 import type { InductionProgress } from './api'
-import { PLAN_COLS, formatDate, formatTime, useLoad } from './helpers'
-import { AddRow, DoneMark, EditRow, PercentBar, RowMenu } from './InductionParts'
+import { PLAN_COLS, formatDate, useLoad } from './helpers'
+import { AddRow, DoneMark, EditRow, PercentBar, RowMenu, TimeCell } from './InductionParts'
 import { LoadState, PageTitle } from './ui'
 import { linkButton, panel } from '../styles'
 
@@ -21,6 +21,15 @@ export default function InductionPlanPage() {
     if (!window.confirm(`Remove "${item.activity}" from this joiner's plan?`)) return
     try {
       await removeInductionItem(item.id, id) // a common Day 1 row goes for this joiner only
+      reload()
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
+
+  async function move(item: PlanItem, direction: 'up' | 'down') {
+    try {
+      await moveInductionItem(item.id, direction, id) // a common Day 1 row moves for this joiner only
       reload()
     } catch (e) {
       setError(errorMessage(e))
@@ -93,7 +102,7 @@ export default function InductionPlanPage() {
                       <div className={`hidden px-4 py-2 text-xs font-medium text-slate-500 sm:grid sm:gap-3 ${PLAN_COLS}`}>
                         <span>Day</span><span>Activity</span><span>With</span><span>Ticked</span><span>Time</span><span />
                       </div>
-                      {rows.map((item) =>
+                      {rows.map((item, n) =>
                         editing === item.id ? (
                           <EditRow key={item.id} item={{ ...item, week }} canMove={!item.day_one} plan joinerId={id} onCancel={() => setEditing(null)}
                             onSaved={() => { setEditing(null); reload() }} />
@@ -104,7 +113,10 @@ export default function InductionPlanPage() {
                             <span className="whitespace-pre-line min-w-0 [overflow-wrap:anywhere] font-medium text-slate-800">{item.activity}</span>
                             <span className="min-w-0 [overflow-wrap:anywhere] text-slate-600">{item.owner && <span className="sm:hidden">With </span>}{item.owner}</span>
                             <DoneMark done={item.done} />
-                            <span className="whitespace-nowrap text-slate-600">{item.time && <span className="sm:hidden">At </span>}{formatTime(item.time)}</span>
+                            <TimeCell start={item.time} end={item.end_time}
+                              canUp={rows.slice(0, n).some((r) => !!r.day_one === !!item.day_one)}
+                              canDown={rows.slice(n + 1).some((r) => !!r.day_one === !!item.day_one)}
+                              onMove={(direction) => move(item, direction)} />
                             <span className="flex sm:justify-end">
                               <RowMenu label={item.day} onEdit={() => setEditing(item.id)} onRemove={() => remove(item)} />
                             </span>

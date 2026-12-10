@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { errorMessage } from '../api'
-import { addInductionItem, getInduction, getInductionJoiners, removeInductionItem } from './api'
+import { addInductionItem, getInduction, getInductionJoiners, moveInductionItem, removeInductionItem } from './api'
 import type { InductionItem, InductionJoiner } from './api'
-import { COMMON_COLS, filterInductionJoiners, formatDate, formatTime, useLoad } from './helpers'
-import { AddRow, EditRow, InductionFilters, PercentBar, RowMenu } from './InductionParts'
+import { COMMON_COLS, filterInductionJoiners, formatDate, useLoad } from './helpers'
+import { AddRow, EditRow, InductionFilters, PercentBar, RowMenu, TimeCell } from './InductionParts'
 import { DataView, LoadState, PageTitle } from './ui'
 import { secondary } from '../styles'
 
@@ -19,6 +19,15 @@ function CommonDayOne() {
     if (!window.confirm(`Remove "${item.activity}" from Day 1 for every joiner? Joiners who ticked it lose that tick.`)) return
     try {
       await removeInductionItem(item.id)
+      reload()
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
+
+  async function move(item: InductionItem, direction: 'up' | 'down') {
+    try {
+      await moveInductionItem(item.id, direction)
       reload()
     } catch (e) {
       setError(errorMessage(e))
@@ -53,7 +62,7 @@ function CommonDayOne() {
           <div className={`hidden px-4 py-2 text-xs font-medium text-slate-500 sm:grid sm:gap-3 ${COMMON_COLS}`}>
             <span>Day</span><span>Activity</span><span>With</span><span>Time</span><span />
           </div>
-          {items.map((item) =>
+          {items.map((item, n) =>
             editing === item.id ? (
               <EditRow key={item.id} item={item} canMove={false} onCancel={() => setEditing(null)}
                 onSaved={() => { setEditing(null); reload() }} />
@@ -62,7 +71,8 @@ function CommonDayOne() {
                 <span className="min-w-0 [overflow-wrap:anywhere] text-slate-500">{item.day}</span>
                 <span className="whitespace-pre-line min-w-0 [overflow-wrap:anywhere] font-medium text-slate-800">{item.activity}</span>
                 <span className="min-w-0 [overflow-wrap:anywhere] text-slate-600">{item.owner && <span className="sm:hidden">With </span>}{item.owner}</span>
-                <span className="whitespace-nowrap text-slate-600">{item.time && <span className="sm:hidden">At </span>}{formatTime(item.time)}</span>
+                <TimeCell start={item.time} end={item.end_time} canUp={n > 0} canDown={n < items.length - 1}
+                  onMove={(direction) => move(item, direction)} />
                 <span className="flex sm:justify-end">
                   <RowMenu label={item.day} onEdit={() => setEditing(item.id)} onRemove={() => remove(item)} />
                 </span>

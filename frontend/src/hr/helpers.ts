@@ -154,6 +154,12 @@ export function timeParts(time: string): TimeParts {
   return { hour: String(h % 12 || 12).padStart(2, '0'), minute: match[2], half: h < 12 ? 'AM' : 'PM' }
 }
 
+/** A row's From and To as the screens show them: "09:30 AM – 01:30 PM", "09:30 AM", or "" for none. */
+export function formatTimeRange(start: string, end?: string) {
+  const from = formatTime(start)
+  return from && end ? `${from} – ${formatTime(end)}` : from
+}
+
 /** "17:05" as the screens show it: "05:05 PM". Blank stays blank. */
 export function formatTime(time: string) {
   const { hour, minute, half } = timeParts(time)

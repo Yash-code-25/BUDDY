@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Check, CheckCircle2, Circle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, CheckCircle2, Circle, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { errorMessage } from '../api'
 import { saveInductionItem } from './api'
 import type { InductionDraft, InductionItem, InductionJoiner, InductionProgress } from './api'
-import { COMMON_COLS, PLAN_COLS, formatTime, joiningMonth, noTime, optionList, timeParts, useFilterOptions } from './helpers'
+import { COMMON_COLS, PLAN_COLS, formatTimeRange, joiningMonth, noTime, optionList, timeParts, useFilterOptions } from './helpers'
 import type { TimeParts } from './helpers'
 import { FilterBar } from './ui'
 import { inputCls, primary, secondary } from '../styles'
 
 const WEEKS = [1, 2, 3, 4]
-const blankRow = (week: number): InductionDraft => ({ week, day: '', activity: '', owner: '', time: '' })
+const blankRow = (week: number): InductionDraft => ({ week, day: '', activity: '', owner: '', time: '', end_time: '' })
 
 /** The form's boxes into "09:30" or "17:05": "" when both boxes are empty, null when they do not make a time. */
 function timeValue({ hour, minute, half }: TimeParts): string | null {
@@ -22,32 +22,89 @@ function timeValue({ hour, minute, half }: TimeParts): string | null {
   return `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
-const TIME_ERROR = 'Enter the time as hh : mm, e.g. 09 : 30 AM (hours 1 to 12, minutes 0 to 59), or leave both boxes empty.'
+const timeError = (which: string) =>
+  `Enter the ${which} time as hh : mm, e.g. 09 : 30 AM (hours 1 to 12, minutes 0 to 59), or leave both its boxes empty.`
+
+/** The From and To boxes as the server takes them, or the reason they cannot be saved. */
+function readTimes(from: TimeParts, to: TimeParts): { time: string; end_time: string } | string {
+  const time = timeValue(from)
+  const end = timeValue(to)
+  if (time === null) return timeError('From')
+  if (end === null) return timeError('To')
+  if (end && !time) return 'Add the From time too, or leave both times empty.'
+  if (end && end <= time) return 'The To time must be after the From time.'
+  return { time, end_time: end }
+}
 const compact = `${inputCls} px-1! text-center`
 
 /** Two boxes for the hour and the minutes, then AM or PM (09 : 30 AM), small enough for the Time column. */
-function TimeInput({ value, onChange }: { value: TimeParts; onChange: (t: TimeParts) => void }) {
+function TimeInput({ label, value, onChange }: { label: string; value: TimeParts; onChange: (t: TimeParts) => void }) {
   const digits = (s: string) => s.replace(/\D/g, '').slice(0, 2)
   return (
-    <div role="group" aria-label="Time" className="flex items-center gap-1">
-      <span className="mr-1 text-sm text-slate-500 sm:hidden">Time</span>
-      <div className="w-9 shrink-0">
-        <input className={compact} inputMode="numeric" placeholder="hh" aria-label="Hour" maxLength={2}
-          value={value.hour} onChange={(e) => onChange({ ...value, hour: digits(e.target.value) })} />
-      </div>
-      <span className="font-semibold text-slate-500" aria-hidden>:</span>
-      <div className="w-9 shrink-0">
-        <input className={compact} inputMode="numeric" placeholder="mm" aria-label="Minutes" maxLength={2}
-          value={value.minute} onChange={(e) => onChange({ ...value, minute: digits(e.target.value) })} />
-      </div>
-      <div className="w-16 shrink-0">
-        <select className={`${inputCls} px-2!`} aria-label="AM or PM" value={value.half}
-          onChange={(e) => onChange({ ...value, half: e.target.value as TimeParts['half'] })}>
-          <option>AM</option>
-          <option>PM</option>
-        </select>
+    <div role="group" aria-label={`${label} time`}>
+      <span className="mb-0.5 block text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</span>
+      <div className="flex items-center gap-1">
+        <div className="w-9 shrink-0">
+          <input className={compact} inputMode="numeric" placeholder="hh" aria-label={`${label} hour`} maxLength={2}
+            value={value.hour} onChange={(e) => onChange({ ...value, hour: digits(e.target.value) })} />
+        </div>
+        <span className="font-semibold text-slate-500" aria-hidden>:</span>
+        <div className="w-9 shrink-0">
+          <input className={compact} inputMode="numeric" placeholder="mm" aria-label={`${label} minutes`} maxLength={2}
+            value={value.minute} onChange={(e) => onChange({ ...value, minute: digits(e.target.value) })} />
+        </div>
+        <div className="w-16 shrink-0">
+          <select className={`${inputCls} px-2!`} aria-label={`${label} AM or PM`} value={value.half}
+            onChange={(e) => onChange({ ...value, half: e.target.value as TimeParts['half'] })}>
+            <option>AM</option>
+            <option>PM</option>
+          </select>
+        </div>
       </div>
     </div>
+  )
+}
+
+/** From and To, one under the other. Both optional; a To needs a From. */
+function TimeRangeInput({ from, to, onFrom, onTo }: {
+  from: TimeParts; to: TimeParts; onFrom: (t: TimeParts) => void; onTo: (t: TimeParts) => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <TimeInput label="From" value={from} onChange={onFrom} />
+      <TimeInput label="To" value={to} onChange={onTo} />
+    </div>
+  )
+}
+
+/** The Time column of a row: "09:30 AM – 01:30 PM", with the up and down arrows that move the row
+ * in the room after it. An arrow is greyed out at the top or bottom of the row's group. */
+export function TimeCell({ start, end, canUp, canDown, onMove }: {
+  start: string; end: string; canUp: boolean; canDown: boolean; onMove: (direction: 'up' | 'down') => void
+}) {
+  const arrow = 'flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink ' +
+    'disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-brand'
+  const text = formatTimeRange(start, end)
+  return (
+    <span className="flex items-center justify-between gap-2 text-slate-600">
+      {/* From, then "to", then To, one under the other, so the times never run into the arrows. */}
+      <span className="inline-flex min-w-0 flex-col items-center leading-snug">
+        {text.split(' – ').map((t, i) => (
+          <span key={i} className="flex flex-col items-center">
+            {i > 0 && <span className="text-xs text-slate-400">To</span>}
+            <span className="whitespace-nowrap">{i === 0 && <span className="sm:hidden">At </span>}{t}</span>
+          </span>
+        ))}
+      </span>
+      <span className="flex shrink-0">
+        <button type="button" className={arrow} disabled={!canUp} onClick={() => onMove('up')} aria-label="Move up" title="Move up">
+          <ArrowUp size={16} />
+        </button>
+        <button type="button" className={arrow} disabled={!canDown} onClick={() => onMove('down')} aria-label="Move down" title="Move down">
+          <ArrowDown size={16} />
+        </button>
+      </span>
+    </span>
   )
 }
 
@@ -78,18 +135,19 @@ export function EditRow({ item, canMove, plan = false, joinerId, onSaved, onCanc
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState<InductionDraft>(item)
-  const [time, setTime] = useState<TimeParts>(timeParts(item.time ?? ''))
+  const [from, setFrom] = useState<TimeParts>(timeParts(item.time ?? ''))
+  const [to, setTo] = useState<TimeParts>(timeParts(item.end_time ?? ''))
   const [error, setError] = useState<string | null>(null)
 
   async function save(e: FormEvent) {
     e.preventDefault()
-    const value = timeValue(time)
-    if (value === null) {
-      setError(TIME_ERROR)
+    const times = readTimes(from, to)
+    if (typeof times === 'string') {
+      setError(times)
       return
     }
     try {
-      await saveInductionItem(item.id, { ...draft, time: value }, joinerId)
+      await saveInductionItem(item.id, { ...draft, ...times }, joinerId)
       onSaved()
     } catch (err) {
       setError(errorMessage(err))
@@ -105,7 +163,7 @@ export function EditRow({ item, canMove, plan = false, joinerId, onSaved, onCanc
           {WEEKS.map((w) => <option key={w} value={w}>Week {w}</option>)}
         </select>
       ) : <span className="hidden sm:block" />)}
-      <TimeInput value={time} onChange={setTime} />
+      <TimeRangeInput from={from} to={to} onFrom={setFrom} onTo={setTo} />
       <span className="hidden sm:block" />
       {error && <p className="text-sm text-red-700 sm:col-span-full">{error}</p>}
       <div className="flex gap-2 sm:col-span-full sm:justify-end">
@@ -124,20 +182,22 @@ export function AddRow({ week, dayHint, plan = false, onAdd }: {
   onAdd: (d: InductionDraft) => Promise<unknown>
 }) {
   const [draft, setDraft] = useState<InductionDraft>(blankRow(week))
-  const [time, setTime] = useState<TimeParts>(noTime)
+  const [from, setFrom] = useState<TimeParts>(noTime)
+  const [to, setTo] = useState<TimeParts>(noTime)
   const [error, setError] = useState<string | null>(null)
 
   async function add(e: FormEvent) {
     e.preventDefault()
-    const value = timeValue(time)
-    if (value === null) {
-      setError(TIME_ERROR)
+    const times = readTimes(from, to)
+    if (typeof times === 'string') {
+      setError(times)
       return
     }
     try {
-      await onAdd({ ...draft, time: value })
+      await onAdd({ ...draft, ...times })
       setDraft(blankRow(week))
-      setTime(noTime)
+      setFrom(noTime)
+      setTo(noTime)
       setError(null)
     } catch (err) {
       setError(errorMessage(err))
@@ -148,7 +208,7 @@ export function AddRow({ week, dayHint, plan = false, onAdd }: {
     <form onSubmit={add} className={`grid gap-2 border-t border-slate-100 px-4 py-3 sm:items-start sm:gap-3 ${plan ? PLAN_COLS : COMMON_COLS}`}>
       <RowFields draft={draft} onChange={setDraft} dayHint={dayHint} />
       {plan && <span className="hidden sm:block" />}
-      <TimeInput value={time} onChange={setTime} />
+      <TimeRangeInput from={from} to={to} onFrom={setFrom} onTo={setTo} />
       <span className="hidden sm:block" />
       {error && <p className="text-sm text-red-700 sm:col-span-full">{error}</p>}
       <div className="flex sm:col-span-full sm:justify-end">
@@ -320,7 +380,7 @@ export function PlanView({ induction }: { induction: InductionProgress }) {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="min-w-0 [overflow-wrap:anywhere] text-xs font-semibold uppercase tracking-wide text-slate-500">{i.day}</span>
-                        {i.time && <span className="text-xs font-semibold text-brand">{formatTime(i.time)}</span>}
+                        {i.time && <span className="text-xs font-semibold text-brand">{formatTimeRange(i.time, i.end_time)}</span>}
                         {i.common && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">Common Day 1</span>}
                       </div>
                       <p className={`mt-0.5 whitespace-pre-line min-w-0 [overflow-wrap:anywhere] text-sm ${i.done ? 'text-slate-500' : 'font-medium text-slate-800'}`}>{i.activity}</p>

@@ -90,8 +90,11 @@ type PairingInfo = {
   reviewed: boolean
 }
 
-/** `time` is "09:30" or "17:05" (24-hour), or "" when the row has no set time. Shown as 09:30 AM. */
-export type InductionItem = { id: number; week: number; day: string; activity: string; owner: string; time: string }
+/** `time` (From) and `end_time` (To) are "09:30" or "17:05" (24-hour), or "" for none: shown as
+ * 09:30 AM – 01:30 PM. A To needs a From. */
+export type InductionItem = {
+  id: number; week: number; day: string; activity: string; owner: string; time: string; end_time: string
+}
 export type InductionDraft = Omit<InductionItem, 'id'>
 export type InductionProgress = {
   start_date: string
@@ -332,6 +335,9 @@ const itemUrl = (id: number, joinerId?: number) => `/hr/induction/${id}/${joiner
 export const saveInductionItem = (id: number, body: InductionDraft, joinerId?: number) =>
   call<InductionItem>(itemUrl(id, joinerId), 'PATCH', body)
 export const removeInductionItem = (id: number, joinerId?: number) => call(itemUrl(id, joinerId), 'DELETE')
+/** Swap a row with the one above or below it. On a joiner's page a common Day 1 row moves for them alone. */
+export const moveInductionItem = (id: number, direction: 'up' | 'down', joinerId?: number) =>
+  call<InductionItem>(`/hr/induction/${id}/move/${joinerId ? `?joiner=${joinerId}` : ''}`, 'POST', { direction })
 /** The joiner goes back to the common Day 1, dropping the changes made for them alone. */
 export const restoreCommonDayOne = (joinerId: number) => call(`/hr/induction/joiners/${joinerId}/day-one/`, 'DELETE')
 
