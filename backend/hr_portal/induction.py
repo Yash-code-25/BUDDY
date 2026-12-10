@@ -23,7 +23,7 @@ OWNER_MAX_LENGTH = 100
 
 def item_payload(item):
     return {"id": item.pk, "week": item.week, "day": item.day, "activity": item.activity, "owner": item.owner,
-            "time": time_text(item.time)}
+            "time": time_text(item.time), "end_time": time_text(item.end_time)}
 
 
 def clean_time(value):
@@ -58,7 +58,14 @@ def clean(data, current=None, common=False) -> dict:
         if len(value) > size:
             raise ValidationError(f"{label} can be at most {size} characters (this one has {len(value)}).")
         out[field] = value
-    out["time"] = clean_time(data["time"] if "time" in data else current.get("time", ""))
+    # An optional From and To: 09:30 AM - 01:30 PM. A To needs a From, and comes after it.
+    start = clean_time(data["time"] if "time" in data else current.get("time", ""))
+    end = clean_time(data["end_time"] if "end_time" in data else current.get("end_time", ""))
+    if end and not start:
+        raise ValidationError("Add the From time too, or leave both times empty.")
+    if end and end <= start:
+        raise ValidationError("The To time must be after the From time.")
+    out["time"], out["end_time"] = start, end
     return out
 
 
@@ -131,6 +138,36 @@ class InductionItemView(AdminView):
         AuditLog.record("induction_item_removed", item, user=request.user, before=item_payload(item))
         item.delete()
         return ApiResponse(status=204)
+
+
+class InductionItemMoveView(AdminView):
+    """POST {direction: "up" | "down"}: swap the row with the one above or below it in its table.
+
+    A row moves among the rows it is listed with: the common Day 1; or, on a joiner's plan, their
+    Day 1 rows, or their own rows of that week (Day 1 always comes first in week 1). Moving a common
+    Day 1 row on a joiner's page (?joiner=<id>) gives them their own copy of Day 1, as an edit does."""
+
+    def post(self, request, pk):
+        direction = request.data.get("direction")
+        if direction not in ("up", "down"):
+            raise ValidationError('Direction must be "up" or "down".')
+        item = target_item(request, pk)
+        if item.joiner_id is None:
+            rows = InductionItem.objects.filter(joiner__isnull=True)
+        else:
+            rows = InductionItem.objects.filter(joiner=item.joiner_id, week=item.week, day_one=item.day_one)
+        rows = sorted(rows, key=lambda i: (i.position, i.pk))
+        at = next(n for n, row in enumerate(rows) if row.pk == item.pk)
+        other = at - 1 if direction == "up" else at + 1
+        if not 0 <= other < len(rows):
+            raise ValidationError(f"This row is already the {'first' if direction == 'up' else 'last'} one.")
+        rows[at], rows[other] = rows[other], rows[at]
+        for n, row in enumerate(rows, start=1):  # number them afresh, so no two share a place
+            if row.position != n:
+                row.position = n
+                row.save(update_fields=["position"])
+        AuditLog.record("induction_item_moved", item, user=request.user, after={"direction": direction})
+        return ApiResponse(item_payload(item))
 
 
 class InductionJoinersView(AdminView):

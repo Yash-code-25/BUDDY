@@ -352,6 +352,51 @@ class InductionAdminTests(AdminBase):
         mine = self.client.get(url).data["induction"]["weeks"][0]["items"][0]
         self.assertEqual((mine["activity"], mine["time"], mine["common"]), ("Welcome, Mumbai", "09:30", False))
 
+    def test_a_row_can_have_a_from_and_to_time(self):
+        a = self.client.post(self.URL, {"day": "Day 1", "activity": "Welcome", "time": "09:30", "end_time": "13:30"},
+                             format="json").data
+        self.assertEqual((a["time"], a["end_time"]), ("09:30", "13:30"))
+        self.client.patch(f"{self.URL}{a['id']}/", {"end_time": ""}, format="json")  # From alone is fine
+        self.assertEqual(self.client.get(self.URL).data[0]["end_time"], "")
+        for body, message in (
+                              ({"time": "", "end_time": "13:30"}, "Add the From time too"),
+                              ({"end_time": "09:00"}, "The To time must be after the From time"),
+                              ({"end_time": "09:30"}, "The To time must be after the From time")):
+            r = self.client.patch(f"{self.URL}{a['id']}/", body, format="json")
+            self.assertEqual(r.status_code, 400, body)
+            self.assertIn(message, str(r.data))
+        r = self.client.post(self.URL, {"day": "Day 1", "activity": "X", "end_time": "10:00"}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_rows_move_up_and_down_in_the_common_day_1(self):
+        ids = [self.client.post(self.URL, {"day": "Day 1", "activity": a}, format="json").data["id"] for a in "ABC"]
+        order = lambda: [i["activity"] for i in self.client.get(self.URL).data]  # noqa: E731
+        self.assertEqual(self.client.post(f"{self.URL}{ids[2]}/move/", {"direction": "up"}, format="json").status_code, 200)
+        self.assertEqual(order(), ["A", "C", "B"])
+        self.client.post(f"{self.URL}{ids[0]}/move/", {"direction": "down"}, format="json")
+        self.assertEqual(order(), ["C", "A", "B"])
+        r = self.client.post(f"{self.URL}{ids[1]}/move/", {"direction": "down"}, format="json")  # already last
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.client.post(f"{self.URL}{ids[1]}/move/", {"direction": "sideways"}, format="json").status_code, 400)
+        self.assertTrue(AuditLog.objects.filter(action="induction_item_moved").exists())
+
+    def test_moving_a_common_row_on_a_joiners_page_changes_their_day_1_only(self):
+        ids = [self.client.post(self.URL, {"day": "Day 1", "activity": a, "time": "09:30", "end_time": "10:00"},
+                                format="json").data["id"] for a in "AB"]
+        url = f"{self.URL}joiners/{self.mumbai.pk}/"
+        own = [self.client.post(url, {"week": 1, "day": "Day 2", "activity": a}, format="json").data["id"] for a in "XY"]
+        self.client.post(f"{self.URL}{ids[1]}/move/?joiner={self.mumbai.pk}", {"direction": "up"}, format="json")
+        week1 = self.client.get(url).data["induction"]["weeks"][0]["items"]
+        self.assertEqual([i["activity"] for i in week1], ["B", "A", "X", "Y"])
+        self.assertEqual((week1[0]["time"], week1[0]["end_time"], week1[0]["common"]), ("09:30", "10:00", False))
+        self.assertEqual([i["activity"] for i in self.client.get(self.URL).data], ["A", "B"])  # everyone else
+        # the joiner's own rows move among themselves, under Day 1
+        self.client.post(f"{self.URL}{own[1]}/move/?joiner={self.mumbai.pk}", {"direction": "up"}, format="json")
+        week1 = self.client.get(url).data["induction"]["weeks"][0]["items"]
+        self.assertEqual([i["activity"] for i in week1], ["B", "A", "Y", "X"])
+        r = self.client.post(f"{self.URL}{own[1]}/move/?joiner={self.mumbai.pk}", {"direction": "up"}, format="json")
+        self.assertEqual(r.status_code, 400)  # Day 1 stays first
+
     def test_a_too_long_activity_is_refused_not_cut_short(self):
         r = self.client.post(self.URL, {"day": "Day 1", "activity": "x" * 2001}, format="json")
         self.assertEqual(r.status_code, 400)
