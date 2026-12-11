@@ -52,7 +52,10 @@ if not DEBUG:
 # Only these sites may show COMPASS; any other site is refused. To change it, set COMPASS_EMBED_ORIGINS
 # (comma-separated) in the host's settings AND update the Content-Security-Policy header in vercel.json,
 # which guards the pages Vercel serves itself.
-EMBED_ORIGINS = env_list('COMPASS_EMBED_ORIGINS') or ['https://smart-lms-hub.preview.emergentagent.com']
+EMBED_ORIGINS = env_list('COMPASS_EMBED_ORIGINS') or [
+    'https://learning.univicoustic.com',  # the live LMS
+    'https://smart-lms-hub.preview.emergentagent.com',  # its Emergent preview
+]
 if EMBED_ORIGINS and not DEBUG:
     # Inside the LMS, COMPASS is another site, so the browser sends its sign-in cookie only if allowed.
     # Forms still need COMPASS's CSRF token, so other sites still cannot send them.
@@ -81,7 +84,7 @@ CRON_SECRET = os.environ.get('CRON_SECRET', '')
 LMS_API_KEY = os.environ.get('LMS_API_KEY', '')
 LMS_SSO_SECRET = os.environ.get('LMS_SSO_SECRET', '')
 # Where people added from the LMS sign in: their emails' buttons go to <LMS_URL>/login.
-LMS_URL = (os.environ.get('LMS_URL') or 'https://smart-lms-hub.preview.emergentagent.com').strip().rstrip('/')
+LMS_URL = (os.environ.get('LMS_URL') or 'https://learning.univicoustic.com').strip().rstrip('/')
 
 # Development only: a list of every joiner and buddy under the login form, signing them in with one
 # click (no login code). It follows DEBUG, so it is off in production. Never set it True there.

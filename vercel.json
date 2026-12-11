@@ -21,7 +21,7 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "Content-Security-Policy", "value": "frame-ancestors 'self' https://smart-lms-hub.preview.emergentagent.com" }
+        { "key": "Content-Security-Policy", "value": "frame-ancestors 'self' https://learning.univicoustic.com https://smart-lms-hub.preview.emergentagent.com" }
       ]
     }
   ],
