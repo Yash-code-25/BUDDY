@@ -338,13 +338,16 @@ function JoinerActions({ detail, onDone }: { detail: JoinerDetail; onDone: () =>
         {status === 'ON_HOLD' && <button className={secondary} onClick={() => run('release', 'Released from hold.')}>Release</button>}
         {open.includes(status) && <button className={secondary} onClick={() => setNoteFor('not_required')}>Buddy not required</button>}
         <button className={secondary} onClick={() => setNoteFor('note')}>Add note</button>
-        <button
-          className={secondary}
-          onClick={() => window.confirm(`Email ${joiner.name} their username and password again?`) &&
-            run('send_login', 'Login details emailed to the joiner.')}
-        >
-          Send login details
-        </button>
+        {/* someone added from the LMS signs in there, so there are no COMPASS login details */}
+        {!joiner.lms_linked && (
+          <button
+            className={secondary}
+            onClick={() => window.confirm(`Email ${joiner.name} their username and password again?`) &&
+              run('send_login', 'Login details emailed to the joiner.')}
+          >
+            Send login details
+          </button>
+        )}
         <button
           className="inline-flex min-h-10 items-center justify-center rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
           onClick={remove}

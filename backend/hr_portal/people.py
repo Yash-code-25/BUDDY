@@ -90,12 +90,23 @@ def clean_buddy(row) -> tuple:
     return str(row["employee_id"]).strip(), data
 
 
-def welcome(person, kind, today=None):
+def _lms_welcome(person, kind):
+    try:
+        emails.send_lms_welcome(person, kind)
+    except Exception:
+        logger.exception("Could not send the LMS welcome email to %s %s", kind, person.pk)
+
+
+def welcome(person, kind, today=None, login=True):
     """Email someone just added. A buddy gets their login details. A joiner gets 1 Welcome, then
     2 their login details (with the questions to answer), then any later email whose day has
-    already passed (see notifications/prejoining.py)."""
+    already passed (see notifications/prejoining.py). People added from the LMS (login=False) sign in
+    there, so in place of the login details they get how to get into the LMS (emails.send_lms_welcome)."""
     if kind != "joiner":
-        issue_login(person, kind)
+        if login:
+            issue_login(person, kind)
+        else:
+            _lms_welcome(person, kind)
         return
     person.added_on = today or timezone.localdate()
     person.save(update_fields=["added_on"])
@@ -104,7 +115,10 @@ def welcome(person, kind, today=None):
             prejoining.welcome(person, Settings.load(), person.added_on)
         except Exception:
             logger.exception("Could not send the welcome email to joiner %s", person.pk)
-        issue_login(person, kind)
+        if login:
+            issue_login(person, kind)
+        else:
+            _lms_welcome(person, kind)
         prejoining.send_due(person, person.added_on)  # each email on its own: a failure stops none
 
 

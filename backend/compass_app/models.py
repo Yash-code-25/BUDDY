@@ -186,6 +186,10 @@ class Employee(models.Model):
     # Joiners and buddies who share one at a location form a club. Not used by the match.
     interests = models.JSONField(default=list, blank=True)
     interests_other = models.CharField(max_length=300, blank=True)
+    # The person's learner id in the United LMS, when they were added or linked from there (lms/).
+    # The LMS signs them in and finds them by it, so it outlasts a change of email. Empty (NULL) for
+    # people added in COMPASS itself; unique among joiners and among buddies.
+    lms_user_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
 
     class Meta:
         abstract = True
@@ -285,9 +289,18 @@ class Joiner(Employee):
     # Their Day 1 was changed on their own induction page: they have their own copy of the Day 1 rows
     # (InductionItem.day_one) and no longer get the common ones.
     own_day_one = models.BooleanField(default=False)
+    # Set on their first day, when the LMS switches them to their United Group email and gives their
+    # employee id. Emails go to company_email once it is set.
+    company_email = models.EmailField(blank=True)
+    employee_id = models.CharField(max_length=50, blank=True)
 
     SHORT_NOTICE_DAYS = 10  # added this close to joining: the short-notice emails
     SHORT_NOTICE_QUIZ_DAYS = 2  # and the quiz is due this many days after its email
+
+    @property
+    def email_to(self) -> str:
+        """Where their emails go: the company email once they have one, else their personal email."""
+        return self.company_email or self.personal_email
 
     def notice_days(self):
         """Days from being added to joining, or None for joiners added before it was recorded."""

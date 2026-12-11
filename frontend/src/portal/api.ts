@@ -23,6 +23,7 @@ export type JoinerMe = Common & {
     end_date: string
   } | null
   induction: Induction | null // once a buddy is assigned
+  induction_locked: boolean // finished, for someone added from the LMS: a read-only record
   review: {
     opens_on: string
     open: boolean // after the 4 weeks

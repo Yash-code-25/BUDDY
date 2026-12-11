@@ -15,7 +15,7 @@ if (BASE_DIR / '.env').exists():
 # A value pasted into the host's settings often brings a space or line break with it, which breaks
 # sign-in to the mail server or the database. Trim them all.
 for _name in ('EMAIL_USER', 'EMAIL_PASSWORD', 'EMAIL_HOST', 'EMAIL_PORT', 'EMAIL_FROM', 'DATABASE_URL',
-              'DJANGO_SECRET_KEY', 'FRONTEND_URL', 'CRON_SECRET'):
+              'DJANGO_SECRET_KEY', 'FRONTEND_URL', 'CRON_SECRET', 'LMS_API_KEY', 'LMS_SSO_SECRET'):
     if _name in os.environ:
         os.environ[_name] = os.environ[_name].strip()
 
@@ -75,6 +75,13 @@ ALERT_EMAIL = 'compass-admin@united-group.local'  # alerts go here when no Progr
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:8000').rstrip('/')
 # Vercel's daily cron calls /api/cron/daily/ with this secret; without it the address refuses everyone.
 CRON_SECRET = os.environ.get('CRON_SECRET', '')
+# The United LMS (lms/). Its server calls /api/lms/ with LMS_API_KEY, and signs the links that open a
+# joiner's or buddy's pages with LMS_SSO_SECRET. Two different long random values, shared only with the
+# LMS server. Without them the LMS API and its sign-in links refuse everyone.
+LMS_API_KEY = os.environ.get('LMS_API_KEY', '')
+LMS_SSO_SECRET = os.environ.get('LMS_SSO_SECRET', '')
+# Where people added from the LMS sign in: their emails' buttons go to <LMS_URL>/login.
+LMS_URL = (os.environ.get('LMS_URL') or 'https://smart-lms-hub.preview.emergentagent.com').strip().rstrip('/')
 
 # Development only: a list of every joiner and buddy under the login form, signing them in with one
 # click (no login code). It follows DEBUG, so it is off in production. Never set it True there.
@@ -99,6 +106,7 @@ INSTALLED_APPS = [
     'notifications',
     'feedback',
     'employee_portal',
+    'lms',
 ]
 
 MIDDLEWARE = [

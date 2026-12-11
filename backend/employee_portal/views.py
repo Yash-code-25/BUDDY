@@ -71,6 +71,12 @@ def induction_feedback_payload(pairing) -> dict:
     }
 
 
+def induction_locked(joiner, pairing) -> bool:
+    """A joiner added from the LMS keeps their induction there as a read-only record once their
+    pairing has finished (Day 30): no more ticking. Joiners added in COMPASS work as before."""
+    return bool(joiner.lms_user_id and pairing and pairing.status == Pairing.Status.CLOSED)
+
+
 def joiner_dashboard(joiner):
     today = timezone.localdate()
     quiz_status = status_of(current_response(joiner, Response.Code.JOINER, QuestionSet.active()))
@@ -103,6 +109,7 @@ def joiner_dashboard(joiner):
             "start_date": pairing.start_date, "end_date": pairing.end_date,
         } if buddy else None,
         "induction": progress(joiner, pairing.start_date) if pairing else None,
+        "induction_locked": induction_locked(joiner, pairing),
         "review": review_payload(pairing) if pairing else None,
         "induction_feedback": induction_feedback_payload(pairing) if pairing else None,
         "interests": interests_payload(joiner),
@@ -182,6 +189,8 @@ class InductionTickView(PortalView):
         pairing = current_pairing(joiner)
         if pairing is None:
             raise ValidationError("Your induction starts once your buddy is assigned.")
+        if induction_locked(joiner, pairing):
+            raise ValidationError("Your induction has finished, so it can no longer be changed.")
         try:
             item = InductionItem.objects.get(pk=item_id)
         except InductionItem.DoesNotExist:

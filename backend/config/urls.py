@@ -20,6 +20,7 @@ urlpatterns = [
     path('api/hr/', include('hr_portal.urls')),
     path('api/portal/', include('employee_portal.urls')),
     path('api/cron/daily/', daily),  # the daily job, for Vercel Cron (needs CRON_SECRET)
+    path('api/lms/', include('lms.urls')),  # the United LMS (needs LMS_API_KEY, LMS_SSO_SECRET)
     path('api/', include('compass_app.urls')),
     re_path(r'^(?P<path>.*)$', frontend),
 ]

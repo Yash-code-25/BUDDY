@@ -10,6 +10,7 @@ import type { BuddyClub, BuddyMe, Club, Induction, Interests, JoinerMe, Me } fro
 import { primary, secondary } from '../styles'
 import { useSubmit } from '../useSubmit'
 import { formatTimeRange } from '../hr/helpers'
+import { EMBEDDED } from '../hr/embedded'
 
 const date = (d: string | null) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
@@ -597,7 +598,10 @@ function JoinerDashboard({ me, reload, setInduction }: {
               )}
             >
               {tickError && <p className="mb-3 text-sm text-red-700">{tickError}</p>}
-              <InductionTable induction={induction} onTick={tick} />
+              {me.induction_locked && (
+                <p className="mb-3 text-sm text-slate-500">Your induction has finished. This is your record of it.</p>
+              )}
+              <InductionTable induction={induction} onTick={me.induction_locked ? undefined : tick} />
             </Card>
             {feedbackCard}
             </>
@@ -785,13 +789,19 @@ export default function PortalPage() {
   if (state === 'error') {
     return <Shell portalLink={false}><p className="text-slate-700">Could not load your portal. Please try again.</p></Shell>
   }
-  if (state === 'signed-out' || !me) return <Navigate to="/login" replace />
+  if (state === 'signed-out' || !me) {
+    // Inside the LMS, signing in happens there: COMPASS's own sign-in page would only confuse.
+    if (EMBEDDED) {
+      return <Shell portalLink={false}><p className="text-slate-700">Your session has ended. Open this page again from the United LMS.</p></Shell>
+    }
+    return <Navigate to="/login" replace />
+  }
 
   return (
     <Shell
       portalLink={false}
       plain
-      actions={(
+      actions={!EMBEDDED && (
         <button type="button" className={secondary} onClick={leave}>
           <LogOut size={16} aria-hidden /> <span className="hidden sm:inline">Sign out</span>
         </button>

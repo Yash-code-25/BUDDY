@@ -96,12 +96,14 @@ function BuddyDetailPageContent({ id }: { id?: string }) {
               <button className={secondary} onClick={() => act('leave', 'Marked on leave.')}>Mark on leave</button>
             )}
             <button className={secondary} onClick={() => act('retake', 'Retake request sent.')}>Request retake</button>
-            <button
-              className={secondary}
-              onClick={() => act('send_login', 'Login details emailed.', `Email ${buddy.name} a new login code?`)}
-            >
-              Send login details
-            </button>
+            {!buddy.lms_linked && (
+              <button
+                className={secondary}
+                onClick={() => act('send_login', 'Login details emailed.', `Email ${buddy.name} a new login code?`)}
+              >
+                Send login details
+              </button>
+            )}
             {completed && (
               <button
                 className={secondary}

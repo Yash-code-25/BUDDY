@@ -38,6 +38,7 @@ type MatchRunData = {
 
 type JoinerInfo = {
   id: number
+  lms_linked: boolean // added from the United LMS: signs in there, has no COMPASS login details
   candidate_id: string
   name: string
   personal_email: string
@@ -141,6 +142,7 @@ export type Tile = { key: string; label: string; count: number; link: string; ur
 
 export type BuddyRow = {
   id: number
+  lms_linked: boolean // added or linked from the United LMS: signs in there
   employee_id: string
   name: string
   email: string

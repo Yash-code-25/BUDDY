@@ -58,6 +58,23 @@ def frontend_url() -> str:
     return getattr(settings, "FRONTEND_URL", "http://localhost:8000")
 
 
+def lms_url() -> str:
+    """The United LMS, where people added from it sign in (see lms/)."""
+    return getattr(settings, "LMS_URL", "").rstrip("/")
+
+
+def lms_sign_in(person, button="Sign in to the United LMS") -> str:
+    """The sign-in button for someone added from the LMS: no COMPASS username or password, as they
+    sign in to the LMS. A joiner signs up there with this email and their candidate id."""
+    candidate = getattr(person, "candidate_id", None)
+    first_time = ("First time? Choose **Learner**, then **Sign up** with this email address"
+                  + (f" and your Candidate ID **{candidate}**" if candidate else "") + ".")
+    return (
+        f"[[{button}|{lms_url()}/login]]\n\n"
+        f"Sign in as a **Learner** with your email and password. {first_time}\n\n"
+    )
+
+
 def admin_recipients() -> list:
     """Every Program admin with an email address, or the shared alert address."""
     found = list(
@@ -113,7 +130,10 @@ def day_date(day) -> str:
 
 
 def sign_in_line(person, button="Sign in to COMPASS") -> str:
-    """The portal's sign-in button with their username and their one password."""
+    """The portal's sign-in button with their username and their one password, or for someone added
+    from the LMS the LMS's sign-in button."""
+    if person.lms_user_id:
+        return lms_sign_in(person)
     return (
         f"[[{button}|{frontend_url()}/login]]\n\n"
         f"Username: **{username(person)}**\nPassword: **{person.fixed_password()}**\n\n"
@@ -131,7 +151,7 @@ def _email(person, body: str, closing: str = "") -> str:
 def send_login_details(person, kind: str, code: str, stamp: str) -> bool:
     """The username and password for a new joiner or buddy. The email log records the subject,
     not the body."""
-    to = person.personal_email if kind == "joiner" else person.email
+    to = person.email_to if kind == "joiner" else person.email
     login_id = person.candidate_id if kind == "joiner" else person.employee_id
     if kind == "joiner":
         from compass_app.models import Joiner
@@ -171,6 +191,41 @@ def send_login_details(person, kind: str, code: str, stamp: str) -> bool:
     )
 
 
+def send_lms_welcome(person, kind: str) -> bool:
+    """For someone added from the LMS, in place of the login details: how to get into the United LMS
+    and what to do there. Joiners: "Your first steps before joining" (email 2). Buddies: "Welcome to
+    Buddy Champions"."""
+    if kind == "joiner":
+        from compass_app.models import Joiner
+
+        first_steps = (
+            "After you sign in, open **My joining**, answer the 5 quick questions (there is no RIGHT or WRONG "
+            "answer) and pick your interests under **Club**.\n\n"
+        ) if person.compass_status == Joiner.Status.AWAITING_ASSESSMENT else ""
+        body = (
+            "Your COMPASS buddy programme is in the United LMS, our learning portal. Here's how to get in.\n\n"
+            + lms_sign_in(person)
+            + first_steps
+            + joiner_questions(person)
+            + "In **My joining** you'll also meet your buddy and follow your 4-week induction. Your learning "
+              "courses open on your joining day.\n\n"
+        )
+        return send_once(f"lms_welcome:joiner:{person.pk}", person.email_to, "Your first steps before joining",
+                         _email(person, body), kind="lms_welcome", joiner=person)
+    body = (
+        "Thank you for becoming a part of the growing **Buddy Champions** under the COMPASS program.\n\n"
+        "To get you started, sign in to the United LMS, open **Buddy profile** and answer simple questions "
+        "about your work style (there is no RIGHT or WRONG answer). Along with this, do fill in your interest "
+        "in activities, under the **Clubs** section. That's it!\n\n"
+        + lms_sign_in(person)
+        + "As you match with an incoming new joiner, we will let you know about the possible match and the "
+          "date your journey with the new joiner starts.\n\n"
+          "Once again, thank you for saying 'Yes'. We truly appreciate it.\n\n"
+    )
+    return send_once(f"lms_welcome:buddy:{person.pk}", person.email, "Welcome to Buddy Champions",
+                     _email(person, body), kind="lms_welcome", buddy=person)
+
+
 # ---------- joiner: the questions ----------
 
 BUDDY_IS = (
@@ -207,7 +262,7 @@ def send_joiner_reminder(joiner, reminder_day) -> bool:
         f"{sign_in_line(joiner)}"
     )
     return send_once(
-        f"nj_reminder:{joiner.pk}:{reminder_day}", joiner.personal_email,
+        f"nj_reminder:{joiner.pk}:{reminder_day}", joiner.email_to,
         "Reminder: your COMPASS buddy questions", _email(joiner, body),
         kind="joiner_reminder", joiner=joiner,
     )
@@ -265,13 +320,17 @@ def send_buddy_to_joiner(pairing) -> bool:
         f"{first_name(buddy.name)} will be your go-to person for everyday questions during your entire "
         "Induction program. That covers questions like where things are, who to ask for what, and how "
         "things work around here. No question is too small.\n\n"
-        "Also, your induction agenda is available in COMPASS, so you'll know what's coming up each week.\n\n"
-        f"[[See your buddy and induction in COMPASS|{frontend_url()}/login]]\n\n"
-        "We hope you have a great start, and we're looking forward to seeing you succeed.\n\n"
+        + ("Also, your induction agenda is available under **My joining** in the United LMS, so you'll "
+           "know what's coming up each week.\n\n"
+           f"[[See your buddy and induction|{lms_url()}/login]]\n\n"
+           if joiner.lms_user_id else
+           "Also, your induction agenda is available in COMPASS, so you'll know what's coming up each week.\n\n"
+           f"[[See your buddy and induction in COMPASS|{frontend_url()}/login]]\n\n")
+        + "We hope you have a great start, and we're looking forward to seeing you succeed.\n\n"
         "Warm regards,\nLearning & Development\nUnited Group"
     )
     return send_once(
-        f"assigned_joiner:{pairing.pk}", joiner.personal_email, f"Meet your COMPASS Buddy - {buddy.name}!",
+        f"assigned_joiner:{pairing.pk}", joiner.email_to, f"Meet your COMPASS Buddy - {buddy.name}!",
         body, kind="assigned_joiner", joiner=joiner, buddy=buddy, pairing=pairing,
     )
 
@@ -319,7 +378,7 @@ def send_review_request(pairing) -> bool:
         f"{sign_in_line(joiner)}"
     )
     return send_once(
-        f"review:{pairing.pk}", joiner.personal_email, "How was your COMPASS buddy?",
+        f"review:{pairing.pk}", joiner.email_to, "How was your COMPASS buddy?",
         _email(joiner, body), kind="review_request", joiner=joiner, buddy=buddy, pairing=pairing,
     )
 

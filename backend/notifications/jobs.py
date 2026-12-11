@@ -65,6 +65,24 @@ def send_buddy_reminders(today: date) -> int:
     return count
 
 
+def alert_switch_email(today: date) -> int:
+    """On their joining day, remind the admins to move joiners added from the LMS to their company
+    email there (Learners → the joiner → Switch to company email). One email a day listing them all."""
+    joiners = list(Joiner.objects.filter(lms_user_id__isnull=False, date_of_joining=today, company_email="")
+                   .order_by("name"))
+    if not joiners:
+        return 0
+    lines = "\n".join(f"• {j.name} ({j.candidate_id}), signs in with {j.personal_email}" for j in joiners)
+    sent = emails.alert_admins(
+        f"switch_email:{today.isoformat()}",
+        f"{len(joiners)} new joiner{'s' if len(joiners) > 1 else ''} start today: switch to company email",
+        f"These joiners start today and still sign in to the United LMS with their personal email:\n\n{lines}\n\n"
+        "Once they have their United Group email, open the United LMS → Learners → the joiner → "
+        "Switch to company email, and enter it with their employee ID. Their password stays the same.",
+    )
+    return len(joiners) if sent else 0
+
+
 def run_all(today: date | None = None) -> dict:
     from feedback.jobs import close_finished_pairings, send_review_requests
 
@@ -77,4 +95,5 @@ def run_all(today: date | None = None) -> dict:
         "prejoining_emails": send_all_due(today),
         "routed_to_manual": route_overdue_to_manual(today),
         "buddy_reminders": send_buddy_reminders(today),
+        "switch_email_alerts": alert_switch_email(today),
     }

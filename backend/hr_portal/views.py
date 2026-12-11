@@ -116,6 +116,7 @@ def note_entries(notes: str) -> list:
 def joiner_payload(joiner, today):
     return {
         "id": joiner.pk,
+        "lms_linked": bool(joiner.lms_user_id),
         **{f: getattr(joiner, f) for f in JOINER_FIELDS},
         "days_to_joining": (joiner.date_of_joining - today).days,
         "status": joiner.compass_status,
@@ -370,6 +371,8 @@ class JoinerActionView(AdminView):
                 raise ValidationError("Please write a note.")
             append_note(note)
         elif action == "send_login":
+            if joiner.lms_user_id:
+                raise ValidationError("This joiner signs in through the United LMS, so COMPASS has no login details to send.")
             if not issue_login(joiner, "joiner"):
                 raise ValidationError("Could not email the login details. Check the joiner's email address.")
         else:

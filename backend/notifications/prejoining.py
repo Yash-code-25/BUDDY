@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from compass_app.induction import current_pairing
 from compass_app.models import Joiner, Settings
 
-from .emails import _email, day_date, frontend_url, long_date, send_once, username
+from .emails import _email, day_date, frontend_url, lms_url, long_date, send_once, username
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +98,7 @@ def _buddy_name(joiner: Joiner):
 
 
 def _send(joiner, kind, subject, body, closing=""):
-    return send_once(f"{kind}:{joiner.pk}", joiner.personal_email, subject, _email(joiner, body, closing),
+    return send_once(f"{kind}:{joiner.pk}", joiner.email_to, subject, _email(joiner, body, closing),
                      kind=kind, joiner=joiner)
 
 
@@ -148,6 +148,22 @@ def company(joiner, s, today):
     return _send(joiner, "our_story", "Get to know United Group before you join", body, "Warm regards,")
 
 
+def _confirm_button(joiner) -> str:
+    """"Yes, I'll be there": in COMPASS with their username and password, or for someone added from
+    the LMS, in the LMS under My joining."""
+    if joiner.lms_user_id:
+        return (
+            f"[[Yes, I'll be there|{lms_url()}/login]]\n\n"
+            "The button opens the United LMS: sign in as a **Learner**, open **My joining** and tap "
+            "**Yes, I'll be there**.\n\n"
+        )
+    return (
+        f"[[Yes, I'll be there|{frontend_url()}/login]]\n\n"
+        f"The button opens COMPASS: sign in with username **{username(joiner)}** and password "
+        f"**{joiner.fixed_password()}**, then tap **Yes, I'll be there**.\n\n"
+    )
+
+
 def day_one(joiner, s, today):
     """4. Where, when, what to bring and wear, who they'll meet: 3 days before joining."""
     manager = (f"{joiner.manager_name}, your manager, will meet you and walk you through your first few weeks"
@@ -166,9 +182,7 @@ def day_one(joiner, s, today):
         + wear
         + "## Who you'll meet\nYour day starts with a warm welcome and your joining kit. "
         f"{manager}{buddy}. We'll have lunch together.\n\n"
-        f"[[Yes, I'll be there|{frontend_url()}/login]]\n\n"
-        f"The button opens COMPASS: sign in with username **{username(joiner)}** and password "
-        f"**{joiner.fixed_password()}**, then tap **Yes, I'll be there**.\n\n"
+        + _confirm_button(joiner)
         + phone
     )
     return _send(joiner, "logistics", f"Everything you need for {day_date(joiner.date_of_joining)}", body,
@@ -192,7 +206,10 @@ def see_you_tomorrow(joiner, s, today):
         "Tomorrow's the day! Everyone here is looking forward to welcoming you.\n\n"
         + (" ".join(people) + "\n\n" if people else "")
         + f"A quick reminder: {reminder}.\n\n"
-        "Get a good night's sleep, and we'll see you tomorrow.\n\n"
+        + ("You'll get your United Group email on your first day. Until HR moves your account to it, keep "
+           "signing in to the United LMS with this email address. Please don't create a new account.\n\n"
+           if joiner.lms_user_id else "")
+        + "Get a good night's sleep, and we'll see you tomorrow.\n\n"
     )
     return _send(joiner, "see_you_tomorrow", f"See you tomorrow, {joiner.name.split()[0]}!", body)
 

@@ -42,6 +42,7 @@ def count_without_profile() -> int:
 def buddy_row(buddy, resp):
     return {
         "id": buddy.pk,
+        "lms_linked": bool(buddy.lms_user_id),
         "employee_id": buddy.employee_id,
         **{f: getattr(buddy, f) for f in EDITABLE},
         "pool_status": buddy.pool_status,
@@ -229,6 +230,8 @@ class BuddyActionView(AdminView):
                 raise ValidationError("This buddy has already completed their profile.")
             emails.send_buddy_reminder(buddy, f"manual-{stamp}")
         elif action == "send_login":
+            if buddy.lms_user_id:
+                raise ValidationError("This buddy signs in through the United LMS, so COMPASS has no login details to send.")
             if not issue_login(buddy, "buddy"):
                 raise ValidationError("Could not email the login details. Check the buddy's email address.")
         elif action == "retake":
