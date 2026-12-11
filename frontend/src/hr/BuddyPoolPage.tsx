@@ -8,6 +8,7 @@ import { POOL_TONE, optionList, useActions, useFilterOptions, useLatest } from '
 import { BuddyGroupsView } from './BuddyGroups'
 import type { LayoutContext } from './HrLayout'
 import { useOpenBuddy } from './useOpenBuddy'
+import { EMBEDDED } from './embedded'
 import { PersonDialog } from './PersonDialog'
 import type { FieldSpec } from './PersonDialog'
 import { Badge, DataView, FilterBar, ImportDialog, Notice, PageTitle, Segmented } from './ui'
@@ -94,7 +95,8 @@ export default function BuddyPoolPage() {
     <div>
       <PageTitle title="Buddies">
         <a className={secondary} href={exportUrl('buddies', query, 'xlsx')} title="The buddies these filters show">Export Excel</a>
-        <button className={primary} onClick={() => setAdding(true)}>Add buddy</button>
+        {/* inside the LMS, buddies are added from its Learners page */}
+        {!EMBEDDED && <button className={primary} onClick={() => setAdding(true)}>Add buddy</button>}
       </PageTitle>
 
       <div className="mb-4">

@@ -9,6 +9,8 @@ import Logo from '../Logo'
 import { logout, me } from './api'
 import type { StaffUser } from './api'
 import { BuddyPanel } from './BuddyGroups'
+// Inside the LMS the side menu, the phone top bar and the page header are left out.
+import { EMBEDDED } from './embedded'
 
 type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean }
 
@@ -26,17 +28,6 @@ const SETUP: NavItem[] = [
   { to: '/hr/audit', label: 'Audit log', icon: ScrollText },
 ]
 
-/** Shown inside another site's page (the LMS, in an iframe)? Then the LMS's own menu takes the place of
- * this one, so the side menu, the phone top bar and the page header are left out. Opened directly,
- * COMPASS looks as always. */
-function inFrame() {
-  try {
-    return window.self !== window.top
-  } catch {
-    return true // a browser that will not say is showing us inside another site
-  }
-}
-const EMBEDDED = inFrame()
 
 /** What the admin pages get from the layout: bumps whenever the buddy panel changed a buddy. */
 export type LayoutContext = { buddyChanged: number }

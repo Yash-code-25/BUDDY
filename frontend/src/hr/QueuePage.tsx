@@ -3,6 +3,7 @@ import { UserRound } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { createJoiner, exportUrl, getQueue, importJoiners } from './api'
 import { STATUS_TONE, daysLabel, formatDate, optionList, useFilterOptions, useLoad } from './helpers'
+import { EMBEDDED } from './embedded'
 import { PersonDialog } from './PersonDialog'
 import type { FieldSpec } from './PersonDialog'
 import { Badge, DataView, FilterBar, ImportDialog, LoadState, PageTitle } from './ui'
@@ -38,7 +39,8 @@ export default function QueuePage() {
     <div>
       <PageTitle title="Joiners">
         <a className={secondary} href={exportUrl('joiners', query, 'xlsx')} title="The joiners these filters show">Export Excel</a>
-        <button className={primary} onClick={() => setAdding(true)}>Add joiner</button>
+        {/* inside the LMS, joiners are added from its Learners page */}
+        {!EMBEDDED && <button className={primary} onClick={() => setAdding(true)}>Add joiner</button>}
       </PageTitle>
 
       <FilterBar
