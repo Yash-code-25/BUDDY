@@ -1,13 +1,16 @@
 import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, FileSpreadsheet, FileText } from 'lucide-react'
 import { errorMessage } from '../api'
-import { addJoinerInductionItem, getInductionPlan, moveInductionItem, removeInductionItem, restoreCommonDayOne } from './api'
+import {
+  addJoinerInductionItem, getInductionPlan, inductionPlanExcelUrl, moveInductionItem, removeInductionItem, restoreCommonDayOne,
+} from './api'
 import type { InductionProgress } from './api'
 import { PLAN_COLS, formatDate, useLoad } from './helpers'
 import { AddRow, DoneMark, EditRow, PercentBar, RowMenu, TimeCell } from './InductionParts'
+import { downloadPlanPdf } from './planPdf'
 import { LoadState, PageTitle } from './ui'
-import { linkButton, panel } from '../styles'
+import { linkButton, panel, secondary } from '../styles'
 
 type PlanItem = InductionProgress['weeks'][number]['items'][number]
 
@@ -15,6 +18,7 @@ type PlanItem = InductionProgress['weeks'][number]['items'][number]
 export default function InductionPlanPage() {
   const id = Number(useParams().id)
   const [editing, setEditing] = useState<number | null>(null)
+  const [making, setMaking] = useState(false) // the PDF is being made
   const { data, error, setError, reload } = useLoad(useCallback(() => getInductionPlan(id), [id]), 'Could not load this plan.')
 
   async function remove(item: PlanItem) {
@@ -46,6 +50,18 @@ export default function InductionPlanPage() {
     }
   }
 
+  async function pdf() {
+    if (!data) return
+    setMaking(true)
+    try {
+      await downloadPlanPdf(data)
+    } catch {
+      setError('Could not make the PDF. Try again.')
+    } finally {
+      setMaking(false)
+    }
+  }
+
   const joiner = data?.joiner
   const induction = data?.induction
 
@@ -54,7 +70,18 @@ export default function InductionPlanPage() {
       <Link to="/hr/induction" className={`${linkButton} mb-2 inline-flex items-center gap-1`}>
         <ChevronLeft size={16} aria-hidden /> All joiners
       </Link>
-      <PageTitle title={joiner ? `${joiner.name}'s induction` : 'Induction plan'} />
+      <PageTitle title={joiner ? `${joiner.name}'s induction` : 'Induction plan'}>
+        {data && (
+          <>
+            <a className={`${secondary} inline-flex items-center gap-2`} href={inductionPlanExcelUrl(id)}>
+              <FileSpreadsheet size={16} aria-hidden /> Excel
+            </a>
+            <button type="button" className={`${secondary} inline-flex items-center gap-2`} onClick={pdf} disabled={making}>
+              <FileText size={16} aria-hidden /> {making ? 'Making PDF…' : 'PDF'}
+            </button>
+          </>
+        )}
+      </PageTitle>
       <LoadState error={error} loading={!data} />
 
       {joiner && induction && (

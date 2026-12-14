@@ -330,6 +330,7 @@ export const getInduction = () => call<InductionItem[]>('/hr/induction/')
 export const addInductionItem = (body: InductionDraft) => call<InductionItem>('/hr/induction/', 'POST', body)
 export const getInductionJoiners = () => call<InductionJoiner[]>('/hr/induction/joiners/')
 export const getInductionPlan = (id: number) => call<InductionPlan>(`/hr/induction/joiners/${id}/`)
+export const inductionPlanExcelUrl = (id: number) => `/api/hr/induction/joiners/${id}/?export=xlsx`
 export const addJoinerInductionItem = (id: number, body: InductionDraft) =>
   call<InductionItem>(`/hr/induction/joiners/${id}/`, 'POST', body)
 // On a joiner's page pass their id: a common Day 1 row is then changed for that joiner alone.

@@ -352,6 +352,29 @@ class InductionAdminTests(AdminBase):
         mine = self.client.get(url).data["induction"]["weeks"][0]["items"][0]
         self.assertEqual((mine["activity"], mine["time"], mine["common"]), ("Welcome, Mumbai", "09:30", False))
 
+    def test_a_joiners_plan_downloads_as_excel(self):
+        import io
+
+        from openpyxl import load_workbook
+
+        self.client.post(self.URL, {"day": "Day 1", "activity": "Welcome", "time": "09:30", "end_time": "10:00"},
+                         format="json")
+        url = f"{self.URL}joiners/{self.mumbai.pk}/"
+        self.client.post(url, {"week": 2, "day": "Day 6", "activity": "Shadow sales", "owner": "Ravi"}, format="json")
+        r = self.client.get(url + "?export=xlsx")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("induction-plan-yash-chavan-c001.xlsx", r["Content-Disposition"])
+        rows = [[c for c in row] for row in load_workbook(io.BytesIO(r.content)).active.iter_rows(values_only=True)]
+        self.assertEqual(rows[0][0], "Yash Chavan's induction plan")
+        self.assertIn(("Candidate ID", "C001"), [tuple(r[:2]) for r in rows])
+        header = rows.index(["Week", "Day", "Time", "Activity", "With", "Done"])
+        self.assertEqual(rows[header + 1], ["Week 1", "Day 1", "09:30 - 10:00", "Welcome", None, "No"])
+        self.assertEqual(rows[header + 2], ["Week 2", "Day 6", None, "Shadow sales", "Ravi", "No"])
+
+    def test_the_plan_download_is_for_admins_only(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(f"{self.URL}joiners/{self.mumbai.pk}/?export=xlsx").status_code, 403)
+
     def test_a_row_can_have_a_from_and_to_time(self):
         a = self.client.post(self.URL, {"day": "Day 1", "activity": "Welcome", "time": "09:30", "end_time": "13:30"},
                              format="json").data

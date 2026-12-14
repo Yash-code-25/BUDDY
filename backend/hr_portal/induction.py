@@ -207,13 +207,68 @@ class InductionJoinerView(AdminView):
     def get(self, request, pk):
         joiner = get_object_or_404(Joiner, pk=pk)
         pairing = current_pairing(joiner)
-        return ApiResponse({
-            "joiner": joiner_info(joiner, pairing.buddy if pairing else None),
-            "induction": progress(joiner, pairing.start_date if pairing else joiner.date_of_joining),
-        })
+        buddy = pairing.buddy if pairing else None
+        plan = progress(joiner, pairing.start_date if pairing else joiner.date_of_joining)
+        if request.query_params.get("export") == "xlsx":
+            return plan_xlsx(joiner, buddy, plan)
+        return ApiResponse({"joiner": joiner_info(joiner, buddy), "induction": plan})
 
     def post(self, request, pk):
         return add_item(request, get_object_or_404(Joiner, pk=pk))
+
+
+def plan_xlsx(joiner, buddy, plan):
+    """One joiner's plan as an Excel file to keep on record: their details, then every row week by
+    week, with whether it was ticked."""
+    import io
+    import re
+
+    from django.http import HttpResponse
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Induction plan"
+    bold = Font(bold=True)
+    ws.append([f"{joiner.name}'s induction plan"])
+    ws["A1"].font = Font(bold=True, size=14)
+    ws.append([])
+    for label, value in [
+        ("Candidate ID", joiner.candidate_id), ("Department", joiner.department), ("Location", joiner.location),
+        ("Date of joining", joiner.date_of_joining.strftime("%d %b %Y")),
+        ("Buddy", buddy.name if buddy else "Not assigned yet"),
+        ("Progress", f"{plan['done']} of {plan['total']} done ({plan['percent']}%)"),
+    ]:
+        ws.append([label, value])
+        ws.cell(ws.max_row, 1).font = bold
+    ws.append([])
+    columns = ["Week", "Day", "Time", "Activity", "With", "Done"]
+    ws.append(columns)
+    header = ws.max_row
+    fill = PatternFill("solid", fgColor="E8EEF8")
+    for c in range(1, len(columns) + 1):
+        ws.cell(header, c).font = bold
+        ws.cell(header, c).fill = fill
+    for week in plan["weeks"]:
+        for item in week["items"]:
+            time = " - ".join(t for t in (item["time"], item["end_time"]) if t)
+            ws.append([f"Week {week['week']}", item["day"], time, item["activity"], item["owner"],
+                       "Yes" if item["done"] else "No"])
+            ws.cell(ws.max_row, 4).alignment = Alignment(wrap_text=True, vertical="top")
+    for col, width in zip("ABCDEF", (10, 12, 16, 60, 24, 8)):
+        ws.column_dimensions[col].width = width
+    ws.freeze_panes = ws.cell(header + 1, 1)
+    out = io.BytesIO()
+    wb.save(out)
+    def safe(text):  # letters and digits only, for the file name
+        return re.sub(r"[^A-Za-z0-9]+", "-", str(text)).strip("-").lower()
+
+    name = "-".join(p for p in (safe(joiner.name), safe(joiner.candidate_id)) if p) or "joiner"
+    response = HttpResponse(out.getvalue(),
+                            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = f'attachment; filename="induction-plan-{name}.xlsx"'
+    return response
 
 
 class InductionJoinerDayOneView(AdminView):
