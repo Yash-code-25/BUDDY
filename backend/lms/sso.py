@@ -4,6 +4,7 @@ The LMS server makes a token for one person and opens /api/lms/sso/?token=<token
 token is two base64url parts (no padding) joined by a dot:
 
     payload   JSON: {"sub": "<LMS learner id>", "role": "joiner" | "buddy", "exp": <unix seconds>}
+              or, for an LMS admin (Super Admin, brand admin): {"sub": "<their email>", "role": "admin", ...}
     signature HMAC-SHA256 of the payload part (its base64url text), keyed with LMS_SSO_SECRET
 
 A token is good until `exp`, and `exp` may be at most MAX_AGE seconds ahead, so a link that leaks
@@ -17,7 +18,7 @@ import json
 import time
 
 MAX_AGE = 120  # seconds
-ROLES = ("joiner", "buddy")
+ROLES = ("joiner", "buddy", "admin")
 
 
 class BadToken(Exception):

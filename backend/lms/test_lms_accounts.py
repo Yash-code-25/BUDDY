@@ -232,3 +232,68 @@ class CompassDeleteTests(LmsBase):
         j = Joiner.objects.create(name="Old", candidate_id="C1", personal_email="o@x.com", department="Sales",
                                   location="Mumbai", date_of_joining=date.today())
         self.assertEqual(self.client.delete(f"/api/hr/joiners/{j.pk}/").status_code, 204)
+
+
+class AdminSsoTests(LmsBase):
+    """An LMS admin opens COMPASS's admin pages signed in, with no COMPASS password."""
+
+    def open(self, email="super@united-group.in", page=None, secret=None):
+        from .sso import make_token
+        from .test_lms import SECRET
+        query = {"token": make_token(email, "admin", secret or SECRET)}
+        if page:
+            query["page"] = page
+        return self.client.get("/api/lms/sso/", query)
+
+    def test_admin_is_signed_in_and_lands_on_home(self):
+        r = self.open()
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(r["Location"], "/hr")
+        self.assertIn("frame-ancestors", r["Content-Security-Policy"])
+        self.assertEqual(self.client.get("/api/hr/auth/me/").status_code, 200)
+
+    def test_the_shared_account_is_made_once_and_has_no_password(self):
+        from django.contrib.auth.models import User
+        self.open("a@united-group.in")
+        self.client.logout()
+        self.open("b@united-group.in")  # a new LMS admin: nothing to set up
+        [user] = User.objects.filter(username="lms-admin")
+        self.assertTrue(user.is_staff)
+        self.assertFalse(user.is_superuser)  # no Django /admin
+        self.assertFalse(user.has_usable_password())  # only through the LMS
+        self.assertEqual(AuditLog.objects.filter(action="lms_admin_account_created").count(), 1)
+        self.assertEqual([e.after["lms_admin"] for e in AuditLog.objects.filter(action="admin_signed_in_lms")
+                          .order_by("id")], ["a@united-group.in", "b@united-group.in"])
+
+    def test_the_page_opens_and_unknown_pages_go_home(self):
+        self.assertEqual(self.open(page="induction-reports")["Location"], "/hr/induction-reports")
+        self.assertEqual(self.open(page="joiners")["Location"], "/hr/joiners")
+        self.assertEqual(self.open(page="https://evil.example")["Location"], "/hr")
+
+    def test_a_bad_or_old_pass_signs_nobody_in(self):
+        self.assertEqual(self.open(secret="wrong").status_code, 403)
+        self.assertEqual(self.client.get("/api/hr/auth/me/").status_code, 403)
+        from .sso import make_token
+        from .test_lms import SECRET
+        old = make_token("super@united-group.in", "admin", SECRET, ttl=-5)
+        self.assertEqual(self.client.get("/api/lms/sso/", {"token": old}).status_code, 403)
+
+    def test_it_can_be_switched_off(self):
+        from django.contrib.auth.models import User
+        self.open()
+        self.client.logout()
+        User.objects.filter(username="lms-admin").update(is_active=False)
+        self.assertEqual(self.open().status_code, 403)
+        self.assertEqual(self.client.get("/api/hr/auth/me/").status_code, 403)
+
+    def test_a_learner_pass_never_opens_the_admin_pages(self):
+        self.post("/api/lms/joiners/", joiner_row())
+        from .sso import make_token
+        from .test_lms import SECRET
+        self.client.get("/api/lms/sso/", {"token": make_token("L-J1", "joiner", SECRET)})
+        self.assertEqual(self.client.get("/api/hr/auth/me/").status_code, 403)
+
+    def test_the_lms_admin_gets_no_admin_alert_emails(self):
+        from notifications.emails import admin_recipients
+        self.open()
+        self.assertNotIn("", admin_recipients())

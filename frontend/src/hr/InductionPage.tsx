@@ -6,6 +6,7 @@ import { addInductionItem, getInduction, getInductionJoiners, moveInductionItem,
 import type { InductionItem, InductionJoiner } from './api'
 import { COMMON_COLS, filterInductionJoiners, formatDate, useLoad } from './helpers'
 import { AddRow, EditRow, InductionFilters, PercentBar, RowMenu, TimeCell } from './InductionParts'
+import GroundUpLogo from './GroundUpLogo'
 import { DataView, LoadState, PageTitle } from './ui'
 import { secondary } from '../styles'
 
@@ -96,6 +97,7 @@ export default function InductionPage() {
 
   return (
     <div>
+      <GroundUpLogo />
       <PageTitle title="Induction setup" description="Day 1 is the same for everyone; open a joiner to write their own 4-week plan." />
       <CommonDayOne />
 

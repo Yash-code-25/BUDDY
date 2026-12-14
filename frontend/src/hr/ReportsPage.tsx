@@ -4,6 +4,7 @@ import { Eye } from 'lucide-react'
 import { getReportSummary, getReportTable, reportDownloadUrl } from './api'
 import type { ReportName, ReportSummary, ReportTable, ReviewDetail } from './api'
 import { formatDate, useLoad } from './helpers'
+import GroundUpLogo from './GroundUpLogo'
 import JoinerReviewReport from './JoinerReviewReport'
 import { Empty, LoadState, Modal, PageTitle, Segmented, Table } from './ui'
 import { useOpenBuddy } from './useOpenBuddy'
@@ -87,12 +88,12 @@ export default function ReportsPage() {
 }
 
 export function InductionReportsPage() {
-  return <ReportsView title="Induction reports" tabs={INDUCTION_TABS} />
+  return <ReportsView title="Induction reports" tabs={INDUCTION_TABS} groundUp />
 }
 
 /** A page of report tabs, in the same format for both: Reports (with the number tiles) and
  * Induction reports. */
-function ReportsView({ title, tabs, tiles = false }: { title: string; tabs: Tab[]; tiles?: boolean }) {
+function ReportsView({ title, tabs, tiles = false, groundUp = false }: { title: string; tabs: Tab[]; tiles?: boolean; groundUp?: boolean }) {
   const [params, setParams] = useSearchParams()
   const tab = tabs.find((t) => t.name === params.get('tab')) ?? tabs[0]
   const [summary, setSummary] = useState<ReportSummary | null>(null)
@@ -152,6 +153,7 @@ function ReportsView({ title, tabs, tiles = false }: { title: string; tabs: Tab[
 
   return (
     <div>
+      {groundUp && <GroundUpLogo />}
       <PageTitle title={title} />
 
       {tiles && summary && (

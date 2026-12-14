@@ -10,6 +10,7 @@ import hmac
 import logging
 
 from django.conf import settings
+from django.contrib.auth import get_user_model, login
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse, HttpResponseRedirect
 from rest_framework.permissions import AllowAny, BasePermission
@@ -18,7 +19,7 @@ from rest_framework.views import APIView
 
 from compass_app.induction import current_pairing
 from compass_app.models import AuditLog, Buddy, Joiner, Pairing, Response as Answers, Settings
-from employee_portal.auth import can_sign_in, sign_in
+from employee_portal.auth import can_sign_in, sign_in, sign_out
 from hr_portal.people import (
     COMMON, DAY_ONE, RowError, _email, check_joining_date, clean_buddy, clean_joiner, delete_joiner, values_in_use,
     welcome,
@@ -35,6 +36,14 @@ JOINER_FIELDS = COMMON + DAY_ONE + ["personal_email", "reporting_manager_id", "d
 BUDDY_FIELDS = COMMON + ["email", "manager_id", "intro"]
 # The portal's tabs (frontend/src/portal/PortalPage.tsx), which a sign-in link may open.
 PORTAL_TABS = {"joiner": ("home", "buddy", "induction", "club"), "buddy": ("home", "joiners", "club")}
+# The admin pages an LMS admin's sign-in link may open (?page=), and where each lives.
+ADMIN_PAGES = {
+    "home": "/hr", "joiners": "/hr/joiners", "buddies": "/hr/buddies", "clubs": "/hr/clubs",
+    "reports": "/hr/reports", "settings": "/hr/settings", "audit": "/hr/audit",
+    "induction": "/hr/induction", "induction-reports": "/hr/induction-reports",
+}
+# The one COMPASS admin account every LMS admin is signed in as. COMPASS makes it the first time.
+LMS_ADMIN_USERNAME = "lms-admin"
 
 
 class HasLmsKey(BasePermission):
@@ -389,6 +398,8 @@ class SsoView(APIView):
                 "This link has expired or is not valid. Open COMPASS again from the United LMS.",
                 status=403, content_type="text/plain; charset=utf-8"))
         kind = claim["role"]
+        if kind == "admin":
+            return _admin_sign_in(request, claim["sub"])
         model = Joiner if kind == "joiner" else Buddy
         person = model.objects.filter(lms_user_id=claim["sub"]).first()
         if person is None or not can_sign_in(kind, person):
@@ -401,3 +412,33 @@ class SsoView(APIView):
         tab = request.query_params.get("tab", "")
         query = f"?tab={tab}" if tab in PORTAL_TABS[kind] and tab != "home" else ""
         return _framable(HttpResponseRedirect(f"/portal{query}"))
+
+
+def lms_admin_user():
+    """The shared COMPASS admin account for LMS admins, made the first time: a Program admin (staff,
+    not superuser, so no Django /admin) with no password, so it can only be used through the LMS."""
+    User = get_user_model()
+    user = User.objects.filter(username=LMS_ADMIN_USERNAME).first()
+    if user is None:
+        user = User(username=LMS_ADMIN_USERNAME, first_name="LMS admin", is_staff=True, is_superuser=False)
+        user.set_unusable_password()
+        user.save()
+        AuditLog.record("lms_admin_account_created", user, after={"username": LMS_ADMIN_USERNAME})
+    return user
+
+
+def _admin_sign_in(request, lms_admin):
+    """An LMS admin (the LMS only makes these links for Super Admin and brand admins) opens the admin
+    pages, signed in as the shared LMS admin account. Each sign-in is logged with their LMS email.
+    To switch this off, untick Active or Staff status on the lms-admin user in Django /admin."""
+    user = lms_admin_user()
+    if not (user.is_active and user.is_staff):
+        return _framable(HttpResponse(
+            "COMPASS sign-in from the LMS is switched off. Ask the COMPASS administrator.",
+            status=403, content_type="text/plain; charset=utf-8"))
+    login(request._request, user, backend="django.contrib.auth.backends.ModelBackend")
+    sign_out(request._request)  # never an admin and an employee at once
+    AuditLog.record("admin_signed_in_lms", user, user=user, after={"lms_admin": lms_admin[:200]})
+    page = ADMIN_PAGES.get(request.query_params.get("page", ""), "/hr")
+    return _framable(HttpResponseRedirect(page))
+

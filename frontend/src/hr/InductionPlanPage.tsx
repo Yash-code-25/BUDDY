@@ -8,6 +8,7 @@ import {
 import type { InductionProgress } from './api'
 import { PLAN_COLS, formatDate, useLoad } from './helpers'
 import { AddRow, DoneMark, EditRow, PercentBar, RowMenu, TimeCell } from './InductionParts'
+import GroundUpLogo from './GroundUpLogo'
 import { downloadPlanPdf } from './planPdf'
 import { LoadState, PageTitle } from './ui'
 import { linkButton, panel, secondary } from '../styles'
@@ -67,6 +68,7 @@ export default function InductionPlanPage() {
 
   return (
     <div>
+      <GroundUpLogo />
       <Link to="/hr/induction" className={`${linkButton} mb-2 inline-flex items-center gap-1`}>
         <ChevronLeft size={16} aria-hidden /> All joiners
       </Link>

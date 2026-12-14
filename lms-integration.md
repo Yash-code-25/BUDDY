@@ -152,6 +152,16 @@ opens their portal.
 - `exp` must be in the future and **at most 120 seconds ahead**. Make a fresh token every time the page opens.
 - `role` picks the record when one learner is both a joinee and a buddy.
 
+### Admins (Super Admin, brand admins)
+
+The same link opens COMPASS's admin pages with no COMPASS password: payload `{"sub": "<the admin's email>", "role": "admin", "exp": ...}`, and `&page=` one of `home`, `joiners`, `buddies`, `clubs`, `reports`, `settings`, `audit`, `induction`, `induction-reports` (anything else opens Home).
+
+- Make admin tokens **only** for Super Admin and brand admins, on the LMS server.
+- Every LMS admin is signed in as one shared COMPASS account, **lms-admin**, which COMPASS creates the first time (a Program admin with no password and no Django /admin access). Nothing to set up when an LMS admin is added.
+- Each sign-in is in the Audit log ("admin signed in lms") with the admin's email.
+- To switch it off: in COMPASS's Django /admin, untick **Active** on the user `lms-admin`. The link then answers 403.
+- Anyone with `LMS_SSO_SECRET` can make these links, so keep it on the two servers only.
+
 Python (FastAPI) example for the LMS:
 
 ```python

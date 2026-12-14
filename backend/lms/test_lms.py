@@ -191,7 +191,7 @@ class TokenTests(LmsBase):
     def test_bad_tokens(self):
         token = make_token("L-1", "joiner", SECRET, now=1000)
         for bad, now in [(token, 2000), (token + "x", 1001), (make_token("L-1", "joiner", "other", now=1000), 1001),
-                         (make_token("L-1", "admin", SECRET, now=1000), 1001),
+                         (make_token("L-1", "superuser", SECRET, now=1000), 1001),
                          (make_token("L-1", "joiner", SECRET, now=1000, ttl=MAX_AGE + 60), 1000), ("", 1000)]:
             with self.assertRaises(BadToken):
                 read_token(bad, SECRET, now=now)
