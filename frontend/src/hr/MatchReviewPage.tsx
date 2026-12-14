@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { StickyNote } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { assignBuddy, deleteJoiner, getJoinerDetail, joinerAction, saveDayOne } from './api'
+import { Link, useParams } from 'react-router-dom'
+import { assignBuddy, getJoinerDetail, joinerAction, saveDayOne } from './api'
 import type { Candidate, DayOne, Flag, InductionProgress, JoinerDetail, JoinerNote } from './api'
 import { errorMessage } from '../api'
 import { BAND_TONE, STATUS_TONE, daysLabel, formatDate, useLoad } from './helpers'
@@ -292,7 +292,6 @@ function JoinerActions({ detail, onDone }: { detail: JoinerDetail; onDone: () =>
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [noteFor, setNoteFor] = useState<'note' | 'not_required' | null>(null)
   const [note, setNote] = useState('')
-  const navigate = useNavigate()
 
   async function run(action: string, done: string, text = '') {
     try {
@@ -301,21 +300,6 @@ function JoinerActions({ detail, onDone }: { detail: JoinerDetail; onDone: () =>
       setNoteFor(null)
       setNote('')
       onDone()
-    } catch (e) {
-      setMessage({ ok: false, text: errorMessage(e) })
-    }
-  }
-
-  async function remove() {
-    const buddy = detail.pairing?.status === 'ACTIVE' ? ` Their buddy, ${detail.pairing.buddy_name}, will be freed and told.` : ''
-    const sure = window.confirm(
-      `Delete ${joiner.name}?\n\nThey will get no more emails, cannot sign in, and disappear from every page and ` +
-        `report. Only the Joiners list, filtered to Deleted, will show them.${buddy}`,
-    )
-    if (!sure) return
-    try {
-      await deleteJoiner(joiner.id)
-      navigate('/hr/joiners')
     } catch (e) {
       setMessage({ ok: false, text: errorMessage(e) })
     }
@@ -348,12 +332,6 @@ function JoinerActions({ detail, onDone }: { detail: JoinerDetail; onDone: () =>
             Send login details
           </button>
         )}
-        <button
-          className="inline-flex min-h-10 items-center justify-center rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
-          onClick={remove}
-        >
-          Delete joiner
-        </button>
       </div>
       <Notes notes={joiner.notes} />
 

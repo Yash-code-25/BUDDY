@@ -209,3 +209,26 @@ class RelinkTests(LmsBase):
         r = self.post("/api/lms/joiners/", joiner_row(lms_user_id="L-NEW-J", replace_link=True))
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(Joiner.objects.get(candidate_id="C900").lms_user_id, "L-NEW-J")
+
+
+class CompassDeleteTests(LmsBase):
+    """COMPASS's own delete is not for LMS joiners: deleting the learner in the LMS does it."""
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.create_user("pa", is_staff=True))
+
+    def test_an_lms_joiner_cannot_be_deleted_in_compass(self):
+        self.post("/api/lms/joiners/", joiner_row())
+        j = Joiner.objects.get(lms_user_id="L-J1")
+        r = self.client.delete(f"/api/hr/joiners/{j.pk}/")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("LMS Learners", str(r.data))
+        j.refresh_from_db()
+        self.assertNotEqual(j.compass_status, Joiner.Status.DELETED)
+
+    def test_a_joiner_added_in_compass_still_can(self):
+        j = Joiner.objects.create(name="Old", candidate_id="C1", personal_email="o@x.com", department="Sales",
+                                  location="Mumbai", date_of_joining=date.today())
+        self.assertEqual(self.client.delete(f"/api/hr/joiners/{j.pk}/").status_code, 204)

@@ -300,7 +300,6 @@ export const exportUrl = (list: 'joiners' | 'buddies', query: string, kind: 'csv
   p.set('export', kind)
   return `/api/hr/${list}/?${p.toString()}`
 }
-export const deleteJoiner = (id: number) => call(`/hr/joiners/${id}/`, 'DELETE')
 export const createJoiner = (body: Record<string, string>) => call<{ id: number }>('/hr/joiners/', 'POST', body)
 export const importJoiners = (csv: string) => call<ImportResult>('/hr/joiners/import/', 'POST', { csv })
 export const getJoinerDetail = (id: number) => call<JoinerDetail>(`/hr/joiners/${id}/`)

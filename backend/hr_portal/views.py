@@ -256,8 +256,12 @@ def pairing_payload(pairing):
 class JoinerDetailView(AdminView):
     def delete(self, request, pk):
         """Deletes the joiner: they keep their record, but only the Joiners table (filtered to Deleted)
-        shows it. Their buddy, if they have one, is freed and told."""
+        shows it. Their buddy, if they have one, is freed and told. Not for someone added from the LMS:
+        deleting the learner there deletes them here too (lms/), so both stay the same."""
         joiner = get_object_or_404(Joiner, pk=pk)  # a deleted one is not found again
+        if joiner.lms_user_id:
+            raise ValidationError("This joiner was added from the United LMS. Delete the learner in LMS Learners; "
+                                  "that removes them from COMPASS too.")
         people.delete_joiner(joiner, user=request.user)
         return ApiResponse(status=204)
 
