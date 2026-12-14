@@ -8,7 +8,7 @@ import InductionPage from './hr/InductionPage'
 import InductionPlanPage from './hr/InductionPlanPage'
 import MatchReviewPage from './hr/MatchReviewPage'
 import QueuePage from './hr/QueuePage'
-import ReportsPage from './hr/ReportsPage'
+import ReportsPage, { InductionReportsPage } from './hr/ReportsPage'
 import ClubsPage from './hr/ClubsPage'
 import SettingsPage from './hr/SettingsPage'
 import LoginPage from './LoginPage'
@@ -36,6 +36,7 @@ export default function App() {
         <Route path="induction/:id" element={<InductionPlanPage />} />
         <Route path="clubs" element={<ClubsPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="induction-reports" element={<InductionReportsPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="audit" element={<AuditPage />} />
       </Route>

@@ -11,11 +11,16 @@ import { card, inputCls, secondary } from '../styles'
 
 // 'joiners' is Induction progress: each joiner's induction progress, built on its own page part.
 type TabName = ReportName | 'joiners'
-const TABS: { name: TabName; label: string; attention?: string }[] = [
+type Tab = { name: TabName; label: string; attention?: string }
+// COMPASS → Reports: the buddy programme.
+const REPORT_TABS: Tab[] = [
   { name: 'buddies', label: 'Buddies', attention: 'Only buddies with no profile yet' },
   { name: 'reviews', label: 'Buddy reviews' },
+]
+// GroundUp → Induction reports: the 4-week induction.
+const INDUCTION_TABS: Tab[] = [
   { name: 'induction', label: 'Induction feedback' },
-  { name: 'joiners', label: 'Buddy progress' },
+  { name: 'joiners', label: 'Induction progress' },
 ]
 
 function NumberTile(props: { value: string | number; label: string; hint: string; alert?: boolean; onClick: () => void }) {
@@ -78,8 +83,18 @@ function ReviewDialog({ induction, joiner, buddy, date, detail, onClose }: {
 }
 
 export default function ReportsPage() {
+  return <ReportsView title="Reports" tabs={REPORT_TABS} tiles />
+}
+
+export function InductionReportsPage() {
+  return <ReportsView title="Induction reports" tabs={INDUCTION_TABS} />
+}
+
+/** A page of report tabs, in the same format for both: Reports (with the number tiles) and
+ * Induction reports. */
+function ReportsView({ title, tabs, tiles = false }: { title: string; tabs: Tab[]; tiles?: boolean }) {
   const [params, setParams] = useSearchParams()
-  const tab = TABS.find((t) => t.name === params.get('tab')) ?? TABS[0]
+  const tab = tabs.find((t) => t.name === params.get('tab')) ?? tabs[0]
   const [summary, setSummary] = useState<ReportSummary | null>(null)
   const [search, setSearch] = useState('')
   const [onlyAttention, setOnlyAttention] = useState(false)
@@ -88,8 +103,8 @@ export default function ReportsPage() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    getReportSummary().then(setSummary).catch(() => setSummary(null))
-  }, [])
+    if (tiles) getReportSummary().then(setSummary).catch(() => setSummary(null))
+  }, [tiles])
 
   const { data: table, error } = useLoad(
     useCallback((): Promise<ReportTable | null> => (tab.name === 'joiners' ? Promise.resolve(null) : getReportTable(tab.name)), [tab.name]),
@@ -137,9 +152,9 @@ export default function ReportsPage() {
 
   return (
     <div>
-      <PageTitle title="Reports" />
+      <PageTitle title={title} />
 
-      {summary && (
+      {tiles && summary && (
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <NumberTile value={summary.total_buddies} label="Total buddies" hint={`${summary.active_buddies} active in the pool`}
             onClick={() => navigate('/hr/buddies?view=list')} />
@@ -147,14 +162,13 @@ export default function ReportsPage() {
             onClick={() => navigate('/hr/joiners')} />
           <NumberTile value={summary.total_assigned} label="Total assigned" hint={`Given a buddy · ${summary.in_induction} in induction now`}
             onClick={() => navigate('/hr/joiners?status=PAIRED')} />
-          <NumberTile value={summary.reviews} label="Total reviews"
-            hint={`Buddy reviews · ${summary.induction_feedback} induction feedback`}
+          <NumberTile value={summary.reviews} label="Total reviews" hint="Joiners' reviews of their buddy"
             onClick={() => show('reviews')} />
         </div>
       )}
 
       <div className="mb-4">
-        <Segmented label="Report" value={tab.name} options={TABS.map((t) => ({ value: t.name, label: t.label }))}
+        <Segmented label="Report" value={tab.name} options={tabs.map((t) => ({ value: t.name, label: t.label }))}
           onChange={(name) => show(name)} wrap />
       </div>
 

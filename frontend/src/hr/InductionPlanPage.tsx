@@ -132,7 +132,7 @@ export default function InductionPlanPage() {
             })}
           </div>
           <p className="mt-3 text-xs text-slate-400">
-            To change Day 1 for every joiner, use the <Link className="text-brand hover:underline" to="/hr/induction">Induction</Link> page.
+            To change Day 1 for every joiner, use the <Link className="text-brand hover:underline" to="/hr/induction">Induction setup</Link> page.
             {induction.own_day_one && ' This joiner has their own Day 1, so those changes will not reach them.'}
           </p>
         </>

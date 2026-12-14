@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
-  BarChart3, CalendarCheck, ChevronRight, HeartHandshake, LayoutDashboard, LogOut, Menu, ScrollText, Settings, UserPlus,
+  BarChart3, CalendarCheck, ChevronRight, ClipboardList, HeartHandshake, LayoutDashboard, LogOut, Menu, ScrollText, Settings, UserPlus,
   UsersRound, X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -14,19 +14,36 @@ import { EMBEDDED } from './embedded'
 
 type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean }
 
-// The everyday screens, then the set-up ones.
-const MAIN: NavItem[] = [
-  { to: '/hr', label: 'Home', icon: LayoutDashboard, end: true },
-  { to: '/hr/joiners', label: 'Joiners', icon: UserPlus },
-  { to: '/hr/buddies', label: 'Buddies', icon: HeartHandshake },
-  { to: '/hr/induction', label: 'Induction', icon: CalendarCheck },
-  { to: '/hr/clubs', label: 'Clubs', icon: UsersRound },
-  { to: '/hr/reports', label: 'Reports', icon: BarChart3 },
+// COMPASS (the buddy programme), GroundUp (the 4-week induction), then the set-up screens. The LMS
+// builds its own side menu the same way and opens these pages inside it.
+const SECTIONS: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'COMPASS',
+    items: [
+      { to: '/hr', label: 'Home', icon: LayoutDashboard, end: true },
+      { to: '/hr/joiners', label: 'Joiners', icon: UserPlus },
+      { to: '/hr/buddies', label: 'Buddies', icon: HeartHandshake },
+      { to: '/hr/clubs', label: 'Clubs', icon: UsersRound },
+      { to: '/hr/reports', label: 'Reports', icon: BarChart3 },
+    ],
+  },
+  {
+    title: 'GroundUp',
+    items: [
+      { to: '/hr/induction', label: 'Induction setup', icon: CalendarCheck },
+      { to: '/hr/induction-reports', label: 'Induction reports', icon: ClipboardList },
+    ],
+  },
+  {
+    title: 'Setup',
+    items: [
+      { to: '/hr/settings', label: 'Settings', icon: Settings },
+      { to: '/hr/audit', label: 'Audit log', icon: ScrollText },
+    ],
+  },
 ]
-const SETUP: NavItem[] = [
-  { to: '/hr/settings', label: 'Settings', icon: Settings },
-  { to: '/hr/audit', label: 'Audit log', icon: ScrollText },
-]
+const isOn = (n: NavItem, pathname: string) =>
+  n.end ? pathname === n.to : pathname === n.to || pathname.startsWith(`${n.to}/`)
 
 
 /** What the admin pages get from the layout: bumps whenever the buddy panel changed a buddy. */
@@ -54,10 +71,14 @@ function Nav({ user, onNavigate, onSignOut }: { user: StaffUser; onNavigate: () 
   return (
     <div className="flex h-full flex-col">
       <nav className="flex-1 space-y-1 p-3" aria-label="Main">
-        <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Programme</div>
-        {MAIN.map(item)}
-        <div className="px-3 pb-1 pt-6 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Setup</div>
-        {SETUP.map(item)}
+        {SECTIONS.map((s, i) => (
+          <div key={s.title}>
+            <div className={`px-3 pb-1 ${i ? 'pt-6' : 'pt-2'} text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400`}>
+              {s.title}
+            </div>
+            {s.items.map(item)}
+          </div>
+        ))}
       </nav>
       <div className="border-t border-slate-200 p-3">
         <div className="flex items-center gap-3 rounded-md px-3 py-2">
@@ -112,7 +133,8 @@ export default function HrLayout() {
     navigate('/login', { replace: true })
   }
 
-  const current = [...MAIN, ...SETUP].find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to)))
+  const section = SECTIONS.find((s) => s.items.some((n) => isOn(n, pathname))) ?? SECTIONS[0]
+  const current = section.items.find((n) => isOn(n, pathname))
 
   if (EMBEDDED) {
     return (
@@ -166,7 +188,7 @@ export default function HrLayout() {
       <main className="lg:pl-64">
         <div className="sticky top-0 z-10 hidden h-16 items-center justify-between border-b border-slate-200 bg-white px-8 lg:flex">
           <div className="flex items-center gap-2 text-sm">
-            <span className="text-slate-400">COMPASS</span>
+            <span className="text-slate-400">{section.title}</span>
             <ChevronRight size={14} className="text-slate-300" aria-hidden />
             <span className="font-medium text-ink">{current?.label ?? 'Home'}</span>
           </div>
