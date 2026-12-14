@@ -258,29 +258,7 @@ class JoinerDetailView(AdminView):
         """Deletes the joiner: they keep their record, but only the Joiners table (filtered to Deleted)
         shows it. Their buddy, if they have one, is freed and told."""
         joiner = get_object_or_404(Joiner, pk=pk)  # a deleted one is not found again
-        with transaction.atomic():
-            joiner = Joiner.objects.select_for_update().get(pk=joiner.pk)
-            pairings = list(Pairing.objects.filter(joiner=joiner).exclude(status=Pairing.Status.CANCELLED))
-            current = next((p for p in pairings if p.status == Pairing.Status.ACTIVE), None)
-            # The buddy's counts leave this joiner out, like every other screen.
-            for p in pairings:
-                active = 1 if p.status == Pairing.Status.ACTIVE else 0
-                Buddy.objects.filter(pk=p.buddy_id).update(
-                    active_joiners=F("active_joiners") - active, total_joiners_buddied=F("total_joiners_buddied") - 1,
-                )
-            if current:
-                current.status = Pairing.Status.CANCELLED
-                current.save(update_fields=["status"])
-            before = joiner.compass_status
-            joiner.compass_status = Joiner.Status.DELETED
-            joiner.save(update_fields=["compass_status"])
-            AuditLog.record("joiner_deleted", joiner, user=request.user, before={"status": before, "name": joiner.name},
-                            after={"status": Joiner.Status.DELETED})
-        if current:
-            try:
-                emails.send_assignment_removed(current, joiner_deleted=True)
-            except Exception:
-                logger.exception("Could not tell the buddy of deleted joiner %s", joiner.pk)
+        people.delete_joiner(joiner, user=request.user)
         return ApiResponse(status=204)
 
     def get(self, request, pk):

@@ -63,15 +63,33 @@ def lms_url() -> str:
     return getattr(settings, "LMS_URL", "").rstrip("/")
 
 
-def lms_sign_in(person, button="Sign in to the United LMS") -> str:
+def lms_email(person) -> str:
+    """The email an LMS-linked person signs in to the LMS with: a joiner's company email once they
+    have one, else their personal email; a buddy's email."""
+    return person.email_to if hasattr(person, "candidate_id") else person.email
+
+
+def lms_sign_in(person, button="Sign in to the United LMS", password=None, first_time=False) -> str:
     """The sign-in button for someone added from the LMS: no COMPASS username or password, as they
-    sign in to the LMS. A joiner signs up there with this email and their candidate id."""
-    candidate = getattr(person, "candidate_id", None)
-    first_time = ("First time? Choose **Learner**, then **Sign up** with this email address"
-                  + (f" and your Candidate ID **{candidate}**" if candidate else "") + ".")
+    sign in to the LMS. With `password` (made by the LMS when it created their account, never saved
+    here) the email gives it; the LMS asks them to choose their own at the first sign-in. Without one,
+    the first email (`first_time`) tells them to sign up, as before the LMS made accounts itself;
+    later emails just say to sign in."""
+    if password:
+        return (
+            f"[[{button}|{lms_url()}/login]]\n\n"
+            f"Sign in as a **Learner** with:\nEmail: **{lms_email(person)}**\nPassword: **{password}**\n\n"
+            "You'll be asked to choose your own password the first time you sign in.\n\n"
+        )
+    if first_time:
+        candidate = getattr(person, "candidate_id", None)
+        how = ("First time? Choose **Learner**, then **Sign up** with this email address"
+               + (f" and your Candidate ID **{candidate}**" if candidate else "") + ".")
+    else:
+        how = "Forgot your password? Ask HR to send your sign-in details again."
     return (
         f"[[{button}|{lms_url()}/login]]\n\n"
-        f"Sign in as a **Learner** with your email and password. {first_time}\n\n"
+        f"Sign in as a **Learner** with **{lms_email(person)}** and your password. {how}\n\n"
     )
 
 
@@ -191,7 +209,7 @@ def send_login_details(person, kind: str, code: str, stamp: str) -> bool:
     )
 
 
-def send_lms_welcome(person, kind: str) -> bool:
+def send_lms_welcome(person, kind: str, password=None) -> bool:
     """For someone added from the LMS, in place of the login details: how to get into the United LMS
     and what to do there. Joiners: "Your first steps before joining" (email 2). Buddies: "Welcome to
     Buddy Champions"."""
@@ -204,7 +222,7 @@ def send_lms_welcome(person, kind: str) -> bool:
         ) if person.compass_status == Joiner.Status.AWAITING_ASSESSMENT else ""
         body = (
             "Your COMPASS buddy programme is in the United LMS, our learning portal. Here's how to get in.\n\n"
-            + lms_sign_in(person)
+            + lms_sign_in(person, password=password, first_time=True)
             + first_steps
             + joiner_questions(person)
             + "In **My joining** you'll also meet your buddy and follow your 4-week induction. Your learning "
@@ -217,13 +235,36 @@ def send_lms_welcome(person, kind: str) -> bool:
         "To get you started, sign in to the United LMS, open **Buddy profile** and answer simple questions "
         "about your work style (there is no RIGHT or WRONG answer). Along with this, do fill in your interest "
         "in activities, under the **Clubs** section. That's it!\n\n"
-        + lms_sign_in(person)
+        + lms_sign_in(person, password=password, first_time=True)
         + "As you match with an incoming new joiner, we will let you know about the possible match and the "
           "date your journey with the new joiner starts.\n\n"
           "Once again, thank you for saying 'Yes'. We truly appreciate it.\n\n"
     )
     return send_once(f"lms_welcome:buddy:{person.pk}", person.email, "Welcome to Buddy Champions",
                      _email(person, body), kind="lms_welcome", buddy=person)
+
+
+def send_lms_sign_in_details(person, kind: str, password: str, linked=False) -> bool:
+    """A new LMS password for someone COMPASS already knows: one the LMS made again ("Resend sign-in
+    details"), or the first one for someone COMPASS linked rather than added (`linked`: an existing
+    buddy or joiner whose answers and history carry on). Every call sends, so each key is new."""
+    from django.utils import timezone
+
+    if linked and kind == "buddy":
+        subject = "Your COMPASS buddy profile is now in the United LMS"
+        intro = ("The COMPASS buddy programme has moved to the United LMS, our learning portal. Your buddy "
+                 "profile, answers and history are all kept, so there's nothing to fill in again.\n\n")
+    elif linked:
+        subject = "Your COMPASS joining is now in the United LMS"
+        intro = ("Your COMPASS joining has moved to the United LMS, our learning portal. Everything so far "
+                 "is kept: open **My joining** there.\n\n")
+    else:
+        subject = "Your United LMS sign-in details"
+        intro = "Here are your new sign-in details for the United LMS, where your COMPASS programme lives.\n\n"
+    body = intro + lms_sign_in(person, password=password)
+    key = f"lms_sign_in:{kind}:{person.pk}:{timezone.now().timestamp()}"
+    return send_once(key, lms_email(person), subject, _email(person, body), kind="lms_sign_in",
+                     **({"joiner": person} if kind == "joiner" else {"buddy": person}))
 
 
 # ---------- joiner: the questions ----------

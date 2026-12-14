@@ -38,6 +38,8 @@ Content-Type: application/json
 | `POST /api/lms/joiners/` | Makes a learner a joinee. Links the existing joinee with the same candidate id, otherwise adds a new one. |
 | `PATCH /api/lms/joiners/<lms_user_id>/` | Changes a joinee's details, including the Day 1 switch to company email. |
 | `GET /api/lms/people/<lms_user_id>/` | What COMPASS knows about the learner. Used to build their sidebar. |
+| `DELETE /api/lms/people/<lms_user_id>/` | The learner was deleted in the LMS |
+| `POST /api/lms/people/<lms_user_id>/sign-in-details/` | Email a new password ("Resend sign-in details") |
 
 ### POST /api/lms/buddies/
 
@@ -48,13 +50,17 @@ Content-Type: application/json
 
 - **Required:** `lms_user_id`, `employee_id`, `name`, `email`, `department`, `location`.
 - **Optional:** `brand`, `designation`, `function`, `manager_id`, `intro`.
+- **`password`:** the random password the LMS gave the learner's account (at least 8 characters). COMPASS puts it in the email and never saves or logs it. See *Passwords* below.
+- **`replace_link`:** see *A link left by a deleted learner* below.
 
 COMPASS looks for the buddy in this order:
 1. The same `lms_user_id` → `"result": "already_linked"` (sending it again is harmless).
 2. The same `employee_id`, or the only buddy with that `email` → `"result": "linked"`. They keep their answers and history. A removed buddy comes back to the pool.
 3. Otherwise a new buddy is added → `"result": "created"`, status 201.
 
-A COMPASS buddy that is already linked to a different learner returns 409.
+A COMPASS buddy that is already linked to a different learner returns 409, with `"linked_lms_user_id"`: that learner's id.
+
+An existing buddy who is linked (case 2) and sent a `password` gets **"Your COMPASS buddy profile is now in the United LMS"** with their sign-in details. Without a password, linking sends nothing.
 
 ### PATCH /api/lms/buddies/<lms_user_id>/
 
@@ -72,10 +78,11 @@ Removing a buddy who has an active joinee returns **409**: "This buddy has an ac
 
 - **Required:** `lms_user_id`, `candidate_id`, `name`, `personal_email`, `department`, `location`, `date_of_joining` (YYYY-MM-DD).
 - **Optional:** `brand`, `designation`, `function`, `reporting_manager_id`, `manager_name`, `reporting_time`, `contact_person`, `directions`.
+- **`password`** and **`replace_link`:** as for buddies.
 
 A new joinee gets the COMPASS pre-joining emails, but **not** the COMPASS login details: they sign in to the LMS.
 
-A candidate id that was deleted in COMPASS returns 409.
+A candidate id that was deleted in COMPASS returns 409. A joiner linked to another learner returns 409 with `"linked_lms_user_id"`, as for buddies.
 
 ### PATCH /api/lms/joiners/<lms_user_id>/
 
@@ -105,6 +112,32 @@ Either side can be `null`. Use it to build the learner's sidebar:
 | **My joining** | `joiner` is not null (also after Day 30, as a read-only record) |
 | **Buddy profile** | `buddy` is not null and `pool_status` is not `REMOVED` |
 | **My Joinee** | `buddy.active_joinees` is not empty |
+
+### Passwords
+
+The LMS makes the account itself when the admin adds a joinee or buddy, with a random password, and sends that password in the POST. COMPASS emails it in **Your first steps before joining** / **Welcome to Buddy Champions**, so the person signs in straight away; the LMS asks them to choose their own password at the first sign-in. With no `password`, the first email still tells them to sign up (the old way).
+
+### POST /api/lms/people/<lms_user_id>/sign-in-details/
+
+```json
+{"password": "Kq7#mP2xRtz"}
+```
+
+The LMS reset the learner's password; COMPASS emails **Your United LMS sign-in details** to them (the joiner's email, or the company email after the switch; else the buddy's). Returns `{"sent": true, "to": "<email>"}`. 404 if COMPASS doesn't know the learner. Every call sends a new email.
+
+### DELETE /api/lms/people/<lms_user_id>/
+
+Call it whenever a learner is deleted in the LMS (for any learner: one COMPASS doesn't know returns 200 and does nothing).
+
+- **Joinee:** deleted in COMPASS, exactly like COMPASS's own Delete: gone from the Joiners list, and their buddy, if any, is freed and emailed.
+- **Buddy:** unlinked and taken out of the pool. Their answers and history are kept, so adding them again later links them back.
+- **A buddy with an active joinee:** 409, "This learner is the buddy of an active joinee…". Don't delete the learner; show the message.
+
+Returns `{"joiner_deleted": true|false, "buddy_removed": true|false}`.
+
+### A link left by a deleted learner
+
+If a learner was deleted before the LMS called DELETE, their COMPASS person stays linked to the old learner id, and adding them again returns 409 with `"linked_lms_user_id"`. If **no learner with that id exists any more** in the LMS, send the same POST again with `"replace_link": true`: COMPASS moves the link to the new learner (recorded in the Audit log). If that learner still exists, show the 409 message: it is a real duplicate.
 
 ## Opening a person's COMPASS pages: sign-in links
 
@@ -155,12 +188,14 @@ The joiner tabs are `home`, `buddy`, `induction` and `club`; the buddy tabs are 
 
 ## Emails for people added from the LMS
 
-These emails never contain a COMPASS username or password. Every button goes to `<LMS_URL>/login`, where `LMS_URL` is a Vercel variable that defaults to the Emergent preview address.
+These emails never contain a COMPASS username or password; the first one carries the LMS password if the LMS sent it. Every button goes to `<LMS_URL>/login`, where `LMS_URL` is a Vercel variable that defaults to the Emergent preview address.
 
 | Email | What it says |
 |---|---|
-| **Your first steps before joining** (joinee, when added; replaces "Your COMPASS login details") | Sign up as a Learner with this email and your Candidate ID, then answer the 5 questions under My joining |
-| **Welcome to Buddy Champions** (new buddy) | Sign in, open Buddy profile, answer the questions. Not sent when an existing COMPASS buddy is only linked. |
+| **Your first steps before joining** (joinee, when added; replaces "Your COMPASS login details") | Sign in as a Learner with this email and the password the LMS made (or, with no password sent, sign up with the Candidate ID), then answer the 5 questions under My joining |
+| **Welcome to Buddy Champions** (new buddy) | Sign in with the email and password, open Buddy profile, answer the questions |
+| **Your COMPASS buddy profile is now in the United LMS** (existing buddy linked, with a password) | Everything is kept; sign in with this email and password |
+| **Your United LMS sign-in details** (Resend) | The new password |
 | **Day 1 details** | "Yes, I'll be there" opens the LMS, under My joining |
 | **See you tomorrow** | Adds: keep signing in with this email until HR switches you; don't create a new account |
 | **Meet your buddy**, **Your new joinee**, reminders, **Review your buddy** | LMS sign-in button |

@@ -7,6 +7,7 @@ A person is found by their LMS learner id (`lms_user_id`). Adding a buddy who is
 they keep their answers and history. Errors come back as {"error": "..."} with a 4xx status.
 """
 import hmac
+import logging
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -19,10 +20,14 @@ from compass_app.induction import current_pairing
 from compass_app.models import AuditLog, Buddy, Joiner, Pairing, Response as Answers, Settings
 from employee_portal.auth import can_sign_in, sign_in
 from hr_portal.people import (
-    COMMON, DAY_ONE, RowError, _email, check_joining_date, clean_buddy, clean_joiner, values_in_use, welcome,
+    COMMON, DAY_ONE, RowError, _email, check_joining_date, clean_buddy, clean_joiner, delete_joiner, values_in_use,
+    welcome,
 )
+from notifications import emails
 
 from .sso import BadToken, read_token
+
+logger = logging.getLogger(__name__)
 
 # What the LMS may set on each kind of person (the ids that find a person are not among them).
 JOINER_FIELDS = COMMON + DAY_ONE + ["personal_email", "reporting_manager_id", "date_of_joining",
@@ -57,6 +62,36 @@ def _text(data, key) -> str:
 
 def _lms_id(data) -> str:
     return _text(data, "lms_user_id")
+
+
+class BadPassword(Exception):
+    pass
+
+
+def _password(data):
+    """The password the LMS made for the learner's account, to email them. Never saved or logged."""
+    password = _text(data, "password")
+    if password and len(password) < 8:
+        raise BadPassword("password must be at least 8 characters.")
+    return password or None
+
+
+def _replace_link(data) -> bool:
+    return data.get("replace_link") in (True, "true", 1, "1")
+
+
+def _linked_elsewhere(kind, person):
+    """409: the person is linked to another LMS learner. The LMS checks whether that learner still
+    exists; if not (deleted before COMPASS was told), it sends the same call with replace_link."""
+    return Response({"error": f"This {kind} is already linked to another LMS learner.",
+                     "linked_lms_user_id": person.lms_user_id}, status=409)
+
+
+def _send_sign_in(person, kind, password, linked=False):
+    try:
+        emails.send_lms_sign_in_details(person, kind, password, linked=linked)
+    except Exception:
+        logger.exception("Could not email LMS sign-in details to %s %s", kind, person.pk)
 
 
 # ---------- what COMPASS tells the LMS about a person ----------
@@ -116,6 +151,49 @@ class PersonView(LmsView):
         buddy = Buddy.objects.filter(lms_user_id=lms_id).first()
         return Response({"joiner": joiner and joiner_payload(joiner), "buddy": buddy and buddy_payload(buddy)})
 
+    def delete(self, request, lms_id):
+        """The learner was deleted in the LMS. Their joiner is deleted, as with COMPASS's Delete (their
+        buddy is freed and told). Their buddy is unlinked and taken out of the pool, keeping answers
+        and history, so adding them again later links them back. Refused while the buddy has an active
+        joinee. A learner COMPASS doesn't know is fine: nothing to do."""
+        joiner = Joiner.objects.filter(lms_user_id=lms_id).first()
+        buddy = Buddy.objects.filter(lms_user_id=lms_id).first()
+        if buddy and Pairing.objects.filter(buddy=buddy, status=Pairing.Status.ACTIVE).exists():
+            return fail("This learner is the buddy of an active joinee. Change that joinee's buddy in "
+                        "COMPASS first, then delete the learner.", 409)
+        if joiner:
+            delete_joiner(joiner, action="joiner_deleted_lms")
+        # Free the LMS learner id on the deleted joiner too, so it is never matched again.
+        Joiner.all_objects.filter(lms_user_id=lms_id).update(lms_user_id=None)
+        if buddy:
+            before = {"pool_status": buddy.pool_status, "lms_user_id": lms_id}
+            buddy.lms_user_id = None
+            buddy.pool_status = Buddy.PoolStatus.REMOVED
+            buddy.save(update_fields=["lms_user_id", "pool_status"])
+            AuditLog.record("buddy_unlinked_lms", buddy, before=before,
+                            after={"pool_status": buddy.pool_status, "lms_user_id": None})
+        return Response({"joiner_deleted": joiner is not None, "buddy_removed": buddy is not None})
+
+
+class SignInDetailsView(LmsView):
+    """POST {"password"}: the LMS reset the learner's password ("Resend sign-in details"); COMPASS
+    emails it to them. The joiner's email while they are a joiner, else the buddy's."""
+
+    def post(self, request, lms_id):
+        try:
+            password = _password(request.data)
+        except BadPassword as e:
+            return fail(str(e))
+        if not password:
+            return fail("password is required.")
+        joiner = Joiner.objects.filter(lms_user_id=lms_id).first()
+        buddy = Buddy.objects.filter(lms_user_id=lms_id).first()
+        person, kind = (joiner, "joiner") if joiner else (buddy, "buddy")
+        if person is None:
+            return fail("No joiner or buddy is linked to this LMS learner.", 404)
+        sent = emails.send_lms_sign_in_details(person, kind, password)
+        return Response({"sent": sent, "to": emails.lms_email(person)})
+
 
 # ---------- buddies ----------
 
@@ -133,6 +211,10 @@ class BuddiesView(LmsView):
         lms_id = _lms_id(data)
         if not lms_id:
             return fail("lms_user_id is required.")
+        try:
+            password = _password(data)
+        except BadPassword as e:
+            return fail(str(e))
         already = Buddy.objects.filter(lms_user_id=lms_id).first()
         if already:
             return Response({"result": "already_linked", "buddy": buddy_payload(already)})
@@ -143,14 +225,16 @@ class BuddiesView(LmsView):
             same_email = list(Buddy.objects.filter(email__iexact=email)[:2])
             match = same_email[0] if len(same_email) == 1 else None
         if match is not None:
-            if match.lms_user_id:
-                return fail("This buddy is already linked to another LMS learner.", 409)
-            before = match.pool_status
+            if match.lms_user_id and not _replace_link(data):
+                return _linked_elsewhere("buddy", match)
+            before = {"pool_status": match.pool_status, "lms_user_id": match.lms_user_id}
             match.lms_user_id = lms_id
             _back_in_pool(match)
             match.save(update_fields=["lms_user_id", "pool_status"])
-            AuditLog.record("buddy_linked_lms", match, before={"pool_status": before},
-                            after={"lms_user_id": lms_id, "pool_status": match.pool_status})
+            AuditLog.record("buddy_relinked_lms" if before["lms_user_id"] else "buddy_linked_lms", match,
+                            before=before, after={"lms_user_id": lms_id, "pool_status": match.pool_status})
+            if password:
+                _send_sign_in(match, "buddy", password, linked=True)
             return Response({"result": "linked", "buddy": buddy_payload(match)})
 
         try:
@@ -163,7 +247,7 @@ class BuddiesView(LmsView):
         except IntegrityError:
             return fail("A buddy with that employee id or LMS learner already exists.", 409)
         AuditLog.record("buddy_added_lms", buddy, after={"name": buddy.name, "lms_user_id": lms_id})
-        welcome(buddy, "buddy", login=False)
+        welcome(buddy, "buddy", login=False, password=password)
         return Response({"result": "created", "buddy": buddy_payload(buddy)}, status=201)
 
 
@@ -212,6 +296,10 @@ class JoinersView(LmsView):
         lms_id = _lms_id(data)
         if not lms_id:
             return fail("lms_user_id is required.")
+        try:
+            password = _password(data)
+        except BadPassword as e:
+            return fail(str(e))
         already = Joiner.all_objects.filter(lms_user_id=lms_id).first()
         if already:
             if already.compass_status == Joiner.Status.DELETED:
@@ -226,11 +314,15 @@ class JoinersView(LmsView):
         if match is not None:
             if match.compass_status == Joiner.Status.DELETED:
                 return fail(f"Candidate {key} was deleted from COMPASS.", 409)
-            if match.lms_user_id:
-                return fail("This joiner is already linked to another LMS learner.", 409)
+            if match.lms_user_id and not _replace_link(data):
+                return _linked_elsewhere("joiner", match)
+            before = match.lms_user_id
             match.lms_user_id = lms_id
             match.save(update_fields=["lms_user_id"])
-            AuditLog.record("joiner_linked_lms", match, after={"lms_user_id": lms_id})
+            AuditLog.record("joiner_relinked_lms" if before else "joiner_linked_lms", match,
+                            before={"lms_user_id": before}, after={"lms_user_id": lms_id})
+            if password:
+                _send_sign_in(match, "joiner", password, linked=True)
             return Response({"result": "linked", "joiner": joiner_payload(match)})
 
         try:
@@ -239,7 +331,7 @@ class JoinersView(LmsView):
         except IntegrityError:
             return fail("A joiner with that candidate id or LMS learner already exists.", 409)
         AuditLog.record("joiner_added_lms", joiner, after={"name": joiner.name, "lms_user_id": lms_id})
-        welcome(joiner, "joiner", login=False)
+        welcome(joiner, "joiner", login=False, password=password)
         return Response({"result": "created", "joiner": joiner_payload(joiner)}, status=201)
 
 

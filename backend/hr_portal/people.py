@@ -6,6 +6,8 @@ from datetime import date
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
+from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -90,23 +92,24 @@ def clean_buddy(row) -> tuple:
     return str(row["employee_id"]).strip(), data
 
 
-def _lms_welcome(person, kind):
+def _lms_welcome(person, kind, password=None):
     try:
-        emails.send_lms_welcome(person, kind)
+        emails.send_lms_welcome(person, kind, password=password)
     except Exception:
         logger.exception("Could not send the LMS welcome email to %s %s", kind, person.pk)
 
 
-def welcome(person, kind, today=None, login=True):
+def welcome(person, kind, today=None, login=True, password=None):
     """Email someone just added. A buddy gets their login details. A joiner gets 1 Welcome, then
     2 their login details (with the questions to answer), then any later email whose day has
     already passed (see notifications/prejoining.py). People added from the LMS (login=False) sign in
-    there, so in place of the login details they get how to get into the LMS (emails.send_lms_welcome)."""
+    there, so in place of the login details they get how to get into the LMS (emails.send_lms_welcome),
+    with the password the LMS made for them if it sent one."""
     if kind != "joiner":
         if login:
             issue_login(person, kind)
         else:
-            _lms_welcome(person, kind)
+            _lms_welcome(person, kind, password)
         return
     person.added_on = today or timezone.localdate()
     person.save(update_fields=["added_on"])
@@ -118,7 +121,7 @@ def welcome(person, kind, today=None, login=True):
         if login:
             issue_login(person, kind)
         else:
-            _lms_welcome(person, kind)
+            _lms_welcome(person, kind, password)
         prejoining.send_due(person, person.added_on)  # each email on its own: a failure stops none
 
 
@@ -199,3 +202,33 @@ def create_person(row, user, people, action):
 def values_in_use(field) -> set:
     """Every value of `field` that a joiner or buddy has."""
     return set(Joiner.objects.values_list(field, flat=True)) | set(Buddy.objects.values_list(field, flat=True))
+
+
+def delete_joiner(joiner, user=None, action="joiner_deleted"):
+    """Delete a joiner: they keep their record, but only the Joiners table (filtered to Deleted) shows
+    it. Their buddy, if they have one, is freed and told. From COMPASS's Delete button and from the
+    LMS when the learner is deleted there."""
+    with transaction.atomic():
+        joiner = Joiner.objects.select_for_update().get(pk=joiner.pk)
+        pairings = list(Pairing.objects.filter(joiner=joiner).exclude(status=Pairing.Status.CANCELLED))
+        current = next((p for p in pairings if p.status == Pairing.Status.ACTIVE), None)
+        # The buddy's counts leave this joiner out, like every other screen.
+        for p in pairings:
+            active = 1 if p.status == Pairing.Status.ACTIVE else 0
+            Buddy.objects.filter(pk=p.buddy_id).update(
+                active_joiners=F("active_joiners") - active, total_joiners_buddied=F("total_joiners_buddied") - 1,
+            )
+        if current:
+            current.status = Pairing.Status.CANCELLED
+            current.save(update_fields=["status"])
+        before = joiner.compass_status
+        joiner.compass_status = Joiner.Status.DELETED
+        joiner.save(update_fields=["compass_status"])
+        AuditLog.record(action, joiner, user=user, before={"status": before, "name": joiner.name},
+                        after={"status": Joiner.Status.DELETED})
+    if current:
+        try:
+            emails.send_assignment_removed(current, joiner_deleted=True)
+        except Exception:
+            logger.exception("Could not tell the buddy of deleted joiner %s", joiner.pk)
+    return joiner

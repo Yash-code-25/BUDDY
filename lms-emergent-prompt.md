@@ -10,9 +10,9 @@ STRICT RULES
 ────────────────────────────────────────
 0. SETTINGS (backend environment variables, never sent to the browser)
 ────────────────────────────────────────
-COMPASS_URL      = https://https://buddy-five-murex.vercel.app
-COMPASS_API_KEY  = 5xUA9oZO0zNsDgiVfXk23hTWbSGaqcwMYnEKP41rQIFdtJHu
-COMPASS_SSO_SECRET = dlFox48XZ5sASV3RkTKLEjWtMr2nYIyqNebcP6h0QaOf1HmJ
+COMPASS_URL      = https://<compass-domain>
+COMPASS_API_KEY  = <given separately>
+COMPASS_SSO_SECRET = <given separately>
 Every COMPASS API call sends:  Authorization: Bearer <COMPASS_API_KEY>, JSON body.
 COMPASS errors come back as {"error": "..."} with status 400/403/404/409.
 
