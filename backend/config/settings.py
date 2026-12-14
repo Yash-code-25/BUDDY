@@ -114,6 +114,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Above the session and CSRF middleware, so it sees the cookies they set (responses run bottom-up).
+    'config.middleware.partitioned_cookies',
     'whitenoise.middleware.WhiteNoiseMiddleware',  # serves the Django admin's styles when live
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
