@@ -1,6 +1,6 @@
 """The LMS makes each joiner's and buddy's account with a password (COMPASS emails it, never keeps it),
 tells COMPASS when a learner is deleted, and can move a link left behind by a deleted learner."""
-from datetime import date
+from datetime import date, timedelta
 
 from django.core import mail
 
@@ -297,3 +297,72 @@ class AdminSsoTests(LmsBase):
         from notifications.emails import admin_recipients
         self.open()
         self.assertNotIn("", admin_recipients())
+
+
+class JoiningDateTests(LmsBase):
+    """HR moves a joinee's date in LMS Learners, later or earlier, until they join."""
+
+    def setUp(self):
+        super().setUp()
+        self.post("/api/lms/buddies/", buddy_row())
+        self.post("/api/lms/joiners/", joiner_row())
+        self.joiner = Joiner.objects.get(lms_user_id="L-J1")
+        start, end = Pairing.dates_for(self.joiner)
+        self.pairing = Pairing.objects.create(joiner=self.joiner, buddy=Buddy.objects.get(lms_user_id="L-B1"),
+                                              source=Pairing.Source.MANUAL, start_date=start, end_date=end)
+        mail.outbox.clear()
+
+    def move(self, days_from_today):
+        day = date.today() + timedelta(days=days_from_today)
+        return day, self.patch("/api/lms/joiners/L-J1/", {"date_of_joining": day.isoformat()})
+
+    def test_postponed_moves_the_buddy_pairing_and_tells_the_joinee(self):
+        from django.utils import timezone
+        Joiner.objects.filter(pk=self.joiner.pk).update(attendance_confirmed_at=timezone.now())
+        day, r = self.move(50)
+        self.assertEqual(r.status_code, 200)
+        self.pairing.refresh_from_db()
+        self.joiner.refresh_from_db()
+        self.assertEqual((self.pairing.start_date, self.pairing.end_date), Pairing.dates_for(self.joiner))
+        self.assertEqual(self.pairing.start_date, day)
+        self.assertEqual(self.pairing.buddy.lms_user_id, "L-B1")  # the same buddy
+        self.assertIsNone(self.joiner.attendance_confirmed_at)  # they confirm the new date
+        [email] = [m for m in mail.outbox if "joining date is now" in m.subject]
+        self.assertEqual(email.to, ["priya@gmail.com"])
+        self.assertIn(f"{day.day} {day:%B %Y}", email.body)
+        log = AuditLog.objects.get(action="joining_date_changed")
+        self.assertEqual(log.after["date_of_joining"], day.isoformat())
+
+    def test_brought_forward_sends_what_is_now_due(self):
+        day, r = self.move(1)  # joins tomorrow now
+        self.assertEqual(r.status_code, 200)
+        self.pairing.refresh_from_db()
+        self.assertEqual(self.pairing.start_date, day)
+        kinds = set(Notification.objects.filter(joiner=self.joiner).values_list("kind", flat=True))
+        self.assertTrue({"date_changed", "see_you_tomorrow"} <= kinds)
+
+    def test_the_date_changed_email_goes_once_per_new_date(self):
+        self.move(40)
+        self.move(40)  # sent again with the same date: nothing new
+        self.move(45)
+        self.assertEqual(Notification.objects.filter(kind="date_changed").count(), 2)
+
+    def test_the_new_date_must_be_after_today(self):
+        for days in (0, -3):
+            _, r = self.move(days)
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("after today", str(r.data))
+        self.joiner.refresh_from_db()
+        self.assertEqual(self.joiner.date_of_joining, date.today() + timedelta(days=30))
+
+    def test_no_change_once_they_have_joined(self):
+        Joiner.objects.filter(pk=self.joiner.pk).update(date_of_joining=date.today())
+        _, r = self.move(20)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("already joined", str(r.data))
+
+    def test_other_changes_send_no_date_email(self):
+        self.patch("/api/lms/joiners/L-J1/", {"designation": "Analyst"})
+        self.assertFalse(Notification.objects.filter(kind="date_changed").exists())
+        self.assertFalse(AuditLog.objects.filter(action="joining_date_changed").exists())
+

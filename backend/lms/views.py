@@ -21,8 +21,8 @@ from compass_app.induction import current_pairing
 from compass_app.models import AuditLog, Buddy, Joiner, Pairing, Response as Answers, Settings
 from employee_portal.auth import can_sign_in, sign_in, sign_out
 from hr_portal.people import (
-    COMMON, DAY_ONE, RowError, _email, check_joining_date, clean_buddy, clean_joiner, delete_joiner, values_in_use,
-    welcome,
+    COMMON, DAY_ONE, RowError, _email, check_joining_date, clean_buddy, clean_joiner, delete_joiner,
+    joining_date_changed, values_in_use, welcome,
 )
 from notifications import emails
 
@@ -373,6 +373,8 @@ class JoinerView(LmsView):
         if changed:
             AuditLog.record("joiner_updated_lms", joiner, before={k: str(before[k]) for k in changed},
                             after={k: str(getattr(joiner, k)) for k in changed})
+        if "date_of_joining" in changed:
+            joining_date_changed(joiner, before["date_of_joining"])
         return Response({"joiner": joiner_payload(joiner)})
 
 

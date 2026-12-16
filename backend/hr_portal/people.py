@@ -130,13 +130,36 @@ def read_rows(text: str) -> list:
     return [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items()} for r in reader]
 
 
-def check_joining_date(existing, data):
-    """A joiner with a buddy keeps their joining date: the pairing's Day 1 to Day 30 and the
-    induction weeks are counted from it, and they are never edited."""
+def check_joining_date(existing, data, today=None):
+    """The joining date can move, later or earlier, until the joiner joins, and the new date must be
+    after today. From their first day it is fixed: their 30 days and induction have started."""
     if existing is None or data["date_of_joining"] == existing.date_of_joining:
         return
-    if existing.pairings.filter(status=Pairing.Status.ACTIVE).exists():
-        raise RowError("The joining date cannot change once the joiner has a buddy pairing.")
+    today = today or timezone.localdate()
+    if existing.date_of_joining <= today:
+        raise RowError("The joining date cannot change: this joiner has already joined.")
+    if data["date_of_joining"] <= today:
+        raise RowError("The new joining date must be after today.")
+
+
+def joining_date_changed(joiner, old, user=None):
+    """After a joiner's date moved: their buddy pairing (Day 1 to Day 30, the review) moves with it,
+    they confirm the new date again, and they get one email saying so. The pre-joining emails then
+    follow the new date; any that are now due (the date came earlier) go out straight away."""
+    pairing = joiner.pairings.filter(status=Pairing.Status.ACTIVE).first()
+    if pairing:
+        pairing.start_date, pairing.end_date = Pairing.dates_for(joiner)
+        pairing.save(update_fields=["start_date", "end_date"])
+    if joiner.attendance_confirmed_at is not None:
+        joiner.attendance_confirmed_at = None
+        joiner.save(update_fields=["attendance_confirmed_at"])
+    AuditLog.record("joining_date_changed", joiner, user=user, before={"date_of_joining": old.isoformat()},
+                    after={"date_of_joining": joiner.date_of_joining.isoformat()})
+    try:
+        prejoining.date_changed(joiner, old)
+    except Exception:
+        logger.exception("Could not send the date-changed email to joiner %s", joiner.pk)
+    prejoining.send_due(joiner, timezone.localdate())
 
 
 # What differs between joiners and buddies: (model, id field, clean, kind, created-by field)
@@ -155,8 +178,9 @@ def _import(text: str, user, people, check=None) -> dict:
             if model is Joiner and Joiner.all_objects.filter(candidate_id=key,
                                                              compass_status=Joiner.Status.DELETED).exists():
                 raise RowError(f"Candidate {key} was deleted from COMPASS")
+            existing = model.objects.filter(**{key_field: key}).first()
             if check:
-                check(model.objects.filter(**{key_field: key}).first(), data)
+                check(existing, data)
         except RowError as e:
             errors.append({"row": number, "error": str(e)})
             continue
@@ -166,6 +190,8 @@ def _import(text: str, user, people, check=None) -> dict:
         )
         if was_created:
             welcome(person, kind)
+        elif model is Joiner and existing.date_of_joining != person.date_of_joining:
+            joining_date_changed(person, existing.date_of_joining, user)
         created += was_created
         updated += not was_created
     AuditLog.record(f"{model._meta.verbose_name_plural.lower()}_imported", user=user, object_type=model.__name__,

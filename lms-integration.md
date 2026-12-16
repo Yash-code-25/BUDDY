@@ -94,7 +94,10 @@ Send only the fields that change. **Day 1 switch:**
 
 From then on, COMPASS emails go to the company email.
 
-Once the joinee has a buddy, the joining date can't change (400).
+**Changing the joining date** (later or earlier) works until the joinee joins:
+
+- The new date must be **after today**, and the current date must not have come yet. Otherwise COMPASS answers **400** with a message to show HR ("…must be after today" / "…has already joined"); the LMS must then **not** save the new date.
+- COMPASS moves the buddy pairing (Day 1 to Day 30) to the new date (same buddy), clears the attendance confirmation, emails the joinee "Your joining date is now …" once, and sends "See you tomorrow" the day before the latest date. The Audit log records the change.
 
 ### GET /api/lms/people/<lms_user_id>/
 

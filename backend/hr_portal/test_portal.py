@@ -139,12 +139,14 @@ class JoinerTests(AdminBase):
         again = self.client.post("/api/hr/joiners/import/", {"csv": text}, format="json").data
         self.assertEqual((again["created"], again["updated"]), (0, 2))
 
-    def test_joining_date_is_fixed_once_a_buddy_is_assigned(self):
-        self.pair(self.mumbai, "B")
-        later = (self.mumbai.date_of_joining + timedelta(days=7)).isoformat()
+    def test_a_new_joining_date_moves_the_buddy_pairing(self):
+        pairing = self.pair(self.mumbai, "B")
+        later = self.mumbai.date_of_joining + timedelta(days=7)
         csv = f"candidate_id,name,personal_email,department,location,date_of_joining\nC001,Yash,C001@x.com,Sales,Mumbai,{later}\n"
         r = self.client.post("/api/hr/joiners/import/", {"csv": csv}, format="json").data
-        self.assertEqual((r["updated"], len(r["errors"])), (0, 1))
+        self.assertEqual((r["updated"], len(r["errors"])), (1, 0))
+        pairing.refresh_from_db()
+        self.assertEqual(pairing.start_date, later)
 
     def test_actions_hold_release_manual_note_not_required(self):
         act = lambda **body: self.client.post(f"/api/hr/joiners/{self.mumbai.pk}/action/", body, format="json")

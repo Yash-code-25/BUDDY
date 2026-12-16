@@ -214,6 +214,18 @@ def see_you_tomorrow(joiner, s, today):
     return _send(joiner, "see_you_tomorrow", f"See you tomorrow, {joiner.name.split()[0]}!", body)
 
 
+def date_changed(joiner, old):
+    """When HR moves the joining date, later or earlier. Once for each new date."""
+    body = (
+        f"A quick update: your joining date has changed. You'll now join us on "
+        f"**{day_date(joiner.date_of_joining)}**, instead of {long_date(old)}.\n\n"
+        "Everything else stays the same. We'll send you a reminder the day before you join.\n\n"
+    )
+    return send_once(f"date_changed:{joiner.pk}:{joiner.date_of_joining.isoformat()}", joiner.email_to,
+                     f"Your joining date is now {day_date(joiner.date_of_joining)}", _email(joiner, body, "See you soon,"),
+                     kind="date_changed", joiner=joiner)
+
+
 # ---------- which emails are due ----------
 
 def _day(joiner: Joiner, days_before: int) -> date:
