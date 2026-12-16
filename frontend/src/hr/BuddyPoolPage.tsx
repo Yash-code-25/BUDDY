@@ -11,6 +11,7 @@ import { useOpenBuddy } from './useOpenBuddy'
 import { EMBEDDED } from './embedded'
 import { PersonDialog } from './PersonDialog'
 import type { FieldSpec } from './PersonDialog'
+import CompassLogo from './CompassLogo'
 import { Badge, DataView, FilterBar, ImportDialog, Notice, PageTitle, Segmented } from './ui'
 import { primary, secondary } from '../styles'
 
@@ -93,7 +94,7 @@ export default function BuddyPoolPage() {
 
   return (
     <div>
-      <PageTitle title="Buddies">
+      <PageTitle logo={<CompassLogo />} title="Buddies">
         <a className={secondary} href={exportUrl('buddies', query, 'xlsx')} title="The buddies these filters show">Export Excel</a>
         {/* inside the LMS, buddies are added from its Learners page */}
         {!EMBEDDED && <button className={primary} onClick={() => setAdding(true)}>Add buddy</button>}

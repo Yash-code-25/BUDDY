@@ -5,7 +5,8 @@ import { assignBuddy, getJoinerDetail, joinerAction, saveDayOne } from './api'
 import type { Candidate, DayOne, Flag, InductionProgress, JoinerDetail, JoinerNote } from './api'
 import { errorMessage } from '../api'
 import { BAND_TONE, STATUS_TONE, daysLabel, formatDate, useLoad } from './helpers'
-import { AnswerTiles, Badge, Modal, Notice } from './ui'
+import CompassLogo from './CompassLogo'
+import { AnswerTiles, Badge, Modal, Notice, PageTitle } from './ui'
 import { useOpenBuddy } from './useOpenBuddy'
 import { useSubmit } from '../useSubmit'
 import { inputCls, panel, primary, secondary } from '../styles'
@@ -480,6 +481,7 @@ function MatchReviewPageContent({ id }: { id?: string }) {
     return (
       <div className="space-y-5">
         <Link to="/hr/joiners?status=DELETED" className="inline-block text-sm text-brand hover:underline">← Deleted joiners</Link>
+        <PageTitle logo={<CompassLogo />} title="Joiner profile" />
         <section className={panel}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -510,6 +512,7 @@ function MatchReviewPageContent({ id }: { id?: string }) {
   return (
     <div className="space-y-5">
       <Link to="/hr/joiners" className="inline-block text-sm text-brand hover:underline">← Joiners</Link>
+      <PageTitle logo={<CompassLogo />} title="Joiner profile" />
 
       <section className={panel}>
         <div className="flex flex-wrap items-start justify-between gap-3">

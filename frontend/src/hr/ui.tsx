@@ -97,13 +97,23 @@ export function Badge({ children, tone = 'slate' }: { children: ReactNode; tone?
 }
 
 /** The top of every admin page: title, an optional one-line description, and the page's main actions. */
-export function PageTitle({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
+export function PageTitle(props: { title: string; description?: string; children?: ReactNode; logo?: ReactNode }) {
+  const { title, description, children, logo } = props
+  const text = (
+    <div className="min-w-0">
+      <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+      {description && <p className="mt-1 max-w-2xl text-sm text-slate-500">{description}</p>}
+    </div>
+  )
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-5">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-slate-500">{description}</p>}
-      </div>
+      {logo ? (
+        <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+          {logo}
+          <span className="hidden h-11 w-px shrink-0 bg-slate-300 sm:block" aria-hidden />
+          {text}
+        </div>
+      ) : text}
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </div>
   )

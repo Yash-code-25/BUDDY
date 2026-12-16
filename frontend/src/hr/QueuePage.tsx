@@ -6,6 +6,7 @@ import { STATUS_TONE, daysLabel, formatDate, optionList, useFilterOptions, useLo
 import { EMBEDDED } from './embedded'
 import { PersonDialog } from './PersonDialog'
 import type { FieldSpec } from './PersonDialog'
+import CompassLogo from './CompassLogo'
 import { Badge, DataView, FilterBar, ImportDialog, LoadState, PageTitle } from './ui'
 import { primary, secondary } from '../styles'
 
@@ -37,7 +38,7 @@ export default function QueuePage() {
 
   return (
     <div>
-      <PageTitle title="Joiners">
+      <PageTitle logo={<CompassLogo />} title="Joiners">
         <a className={secondary} href={exportUrl('joiners', query, 'xlsx')} title="The joiners these filters show">Export Excel</a>
         {/* inside the LMS, joiners are added from its Learners page */}
         {!EMBEDDED && <button className={primary} onClick={() => setAdding(true)}>Add joiner</button>}

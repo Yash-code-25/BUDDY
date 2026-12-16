@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { getHome } from './api'
 import type { Tile } from './api'
 import { card } from '../styles'
+import CompassLogo from './CompassLogo'
 import { Notice, PageTitle } from './ui'
 
 // What needs a person to act today, then the quiet overview numbers.
@@ -65,7 +66,7 @@ export default function HomePage() {
 
   return (
     <div>
-      <PageTitle title="Home" />
+      <PageTitle logo={<CompassLogo />} title="Home" />
       <h2 className="mb-3 text-sm font-semibold text-slate-700">Needs your attention</h2>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         {attention.map((t) => <TileCard key={t.key} tile={t} act />)}

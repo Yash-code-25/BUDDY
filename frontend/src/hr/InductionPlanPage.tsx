@@ -68,11 +68,10 @@ export default function InductionPlanPage() {
 
   return (
     <div>
-      <GroundUpLogo />
       <Link to="/hr/induction" className={`${linkButton} mb-2 inline-flex items-center gap-1`}>
         <ChevronLeft size={16} aria-hidden /> All joiners
       </Link>
-      <PageTitle title={joiner ? `${joiner.name}'s induction` : 'Induction plan'}>
+      <PageTitle logo={<GroundUpLogo />} title={joiner ? `${joiner.name}'s induction` : 'Induction plan'}>
         {data && (
           <>
             <a className={`${secondary} inline-flex items-center gap-2`} href={inductionPlanExcelUrl(id)}>

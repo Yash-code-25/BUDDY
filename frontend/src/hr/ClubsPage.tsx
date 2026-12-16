@@ -9,6 +9,7 @@ import { getClubs } from './api'
 import type { ClubData } from './api'
 import { formatDate, useLoad } from './helpers'
 import { useOpenBuddy } from './useOpenBuddy'
+import CompassLogo from './CompassLogo'
 import { LoadState, Modal, PageTitle } from './ui'
 import { card, inputCls, secondary } from '../styles'
 
@@ -210,7 +211,7 @@ export default function ClubsPage() {
 
   return (
     <div>
-      <PageTitle title="Clubs" />
+      <PageTitle logo={<CompassLogo />} title="Clubs" />
 
       <LoadState error={error} loading={!data} />
       {data && (

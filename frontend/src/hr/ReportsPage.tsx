@@ -4,6 +4,7 @@ import { Eye } from 'lucide-react'
 import { getReportSummary, getReportTable, reportDownloadUrl } from './api'
 import type { ReportName, ReportSummary, ReportTable, ReviewDetail } from './api'
 import { formatDate, useLoad } from './helpers'
+import CompassLogo from './CompassLogo'
 import GroundUpLogo from './GroundUpLogo'
 import JoinerReviewReport from './JoinerReviewReport'
 import { Empty, LoadState, Modal, PageTitle, Segmented, Table } from './ui'
@@ -153,8 +154,11 @@ function ReportsView({ title, tabs, tiles = false, groundUp = false }: { title: 
 
   return (
     <div>
-      {groundUp && <GroundUpLogo />}
-      <PageTitle title={title} />
+      <PageTitle
+        title={title}
+        logo={groundUp ? <GroundUpLogo /> : <CompassLogo />}
+        description={groundUp ? "Feedback and progress from every joiner's induction." : undefined}
+      />
 
       {tiles && summary && (
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

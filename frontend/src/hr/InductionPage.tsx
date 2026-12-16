@@ -97,8 +97,7 @@ export default function InductionPage() {
 
   return (
     <div>
-      <GroundUpLogo />
-      <PageTitle title="Induction setup" description="Day 1 is the same for everyone; open a joiner to write their own 4-week plan." />
+      <PageTitle logo={<GroundUpLogo />} title="Induction setup" description="Day 1 is the same for everyone; open a joiner to write their own 4-week plan." />
       <CommonDayOne />
 
       <h2 className="mb-3 text-lg font-semibold text-ink">Joiners</h2>
